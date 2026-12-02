@@ -14,3 +14,7 @@
 # Generated chunk datasets above GitHub's regular file size limit
 data/chunked/chunks.jsonl filter=lfs diff=lfs merge=lfs -text
 data/chunked/parents.jsonl filter=lfs diff=lfs merge=lfs -text
+
+# Compact vector embeddings (.npy) and metadata (_meta.jsonl)
+*.npy filter=lfs diff=lfs merge=lfs -text
+data/embeddings/**/*_meta.jsonl filter=lfs diff=lfs merge=lfs -text
