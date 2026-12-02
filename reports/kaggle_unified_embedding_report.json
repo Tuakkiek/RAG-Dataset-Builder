@@ -1,0 +1,79 @@
+{
+  "timestamp": "2026-12-02T04:49:16.419747+00:00",
+  "project": "RAG-Dataset-Builder",
+  "input_chunks_file": "/kaggle/input/datasets/vanngothu/rag-dataset-builder-chunks/chunks.jsonl",
+  "routing_mode": "unified_qwen3",
+  "context_enriched": true,
+  "total_chunks_loaded": 82604,
+  "total_images_extracted": 26445,
+  "tracks": {
+    "qwen3_text": {
+      "model": "Qwen/Qwen3-Embedding-0.6B",
+      "dim": 1024,
+      "vectors": 82604,
+      "failures": 0,
+      "elapsed_sec": 2390.78
+    },
+    "image_semantic": {
+      "model": "Qwen/Qwen3-Embedding-0.6B",
+      "dim": 1024,
+      "vectors": 26445,
+      "failures": 0,
+      "elapsed_sec": 1232.75
+    },
+    "jina_code": {
+      "model": "jinaai/jina-embeddings-v2-base-code",
+      "dim": 768,
+      "status": "skipped_unified_qwen3_mode",
+      "vectors": 0,
+      "failures": 0,
+      "elapsed_sec": 0.0
+    },
+    "image_visual": {
+      "model": "google/siglip-base-patch16-384",
+      "dim": 768,
+      "status": "skipped_no_image_files_mounted",
+      "vectors": 0,
+      "elapsed_sec": 0.0
+    }
+  },
+  "qwen3_peak_vram_gb": 3.09,
+  "gold_eval_dense_qwen3": {
+    "primary_questions": {
+      "relevant_chunk_ids": {
+        "n": 30,
+        "hit@1": 0.7,
+        "hit@3": 0.9,
+        "hit@5": 0.9667,
+        "hit@10": 0.9667,
+        "mrr@10": 0.8022
+      },
+      "parent_id": {
+        "n": 30,
+        "hit@1": 0.7,
+        "hit@3": 0.9,
+        "hit@5": 0.9667,
+        "hit@10": 0.9667,
+        "mrr@10": 0.8094
+      }
+    },
+    "query_variants": {
+      "relevant_chunk_ids": {
+        "n": 60,
+        "hit@1": 0.35,
+        "hit@3": 0.5833,
+        "hit@5": 0.7,
+        "hit@10": 0.7667,
+        "mrr@10": 0.4884
+      },
+      "parent_id": {
+        "n": 60,
+        "hit@1": 0.4,
+        "hit@3": 0.5833,
+        "hit@5": 0.7167,
+        "hit@10": 0.7667,
+        "mrr@10": 0.5161
+      }
+    }
+  }
+}
