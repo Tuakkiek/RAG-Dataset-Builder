@@ -84,7 +84,7 @@ export const UserQuizView: React.FC = () => {
                 flexDirection: 'column',
                 gap: '14px',
                 padding: '22px',
-                backgroundColor: '#ffffff'
+                backgroundColor: 'var(--bg-surface)'
               }}
             >
               {/* Question Header */}
@@ -108,7 +108,7 @@ export const UserQuizView: React.FC = () => {
               {/* Options */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {item.options.map((opt, optIdx) => {
-                  let optBg = '#ffffff';
+                  let optBg = 'var(--bg-surface)';
                   let optBorder = 'var(--border-medium)';
                   let optText = 'var(--text-primary)';
                   let icon = null;
@@ -157,7 +157,7 @@ export const UserQuizView: React.FC = () => {
                       onMouseLeave={(e) => {
                         if (!isAnswered) {
                           e.currentTarget.style.borderColor = 'var(--border-medium)';
-                          e.currentTarget.style.backgroundColor = '#ffffff';
+                          e.currentTarget.style.backgroundColor = 'var(--bg-surface)';
                         }
                       }}
                     >

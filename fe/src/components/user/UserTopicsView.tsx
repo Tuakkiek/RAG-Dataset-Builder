@@ -98,7 +98,7 @@ export const UserTopicsView: React.FC<UserTopicsViewProps> = ({ onSelectQuestion
                 gap: '16px',
                 padding: '22px',
                 borderTop: `4px solid ${meta.topBorder}`,
-                backgroundColor: '#ffffff'
+                backgroundColor: 'var(--bg-surface)'
               }}
             >
               {/* Topic Header */}
@@ -154,7 +154,7 @@ export const UserTopicsView: React.FC<UserTopicsViewProps> = ({ onSelectQuestion
                       justifyContent: 'space-between',
                       padding: '9px 14px',
                       borderRadius: 'var(--radius-md)',
-                      backgroundColor: '#f8fafc',
+                      backgroundColor: 'var(--bg-elevated)',
                       border: '1px solid var(--border-subtle)',
                       color: 'var(--text-secondary)',
                       fontSize: '13px',
@@ -164,13 +164,13 @@ export const UserTopicsView: React.FC<UserTopicsViewProps> = ({ onSelectQuestion
                       fontFamily: 'var(--font-sans)'
                     }}
                     onMouseEnter={(e) => {
-                      e.currentTarget.style.backgroundColor = '#ffffff';
+                      e.currentTarget.style.backgroundColor = 'var(--bg-surface)';
                       e.currentTarget.style.borderColor = meta.topBorder;
                       e.currentTarget.style.color = 'var(--text-primary)';
                       e.currentTarget.style.boxShadow = 'var(--shadow-card)';
                     }}
                     onMouseLeave={(e) => {
-                      e.currentTarget.style.backgroundColor = '#f8fafc';
+                      e.currentTarget.style.backgroundColor = 'var(--bg-elevated)';
                       e.currentTarget.style.borderColor = 'var(--border-subtle)';
                       e.currentTarget.style.color = 'var(--text-secondary)';
                       e.currentTarget.style.boxShadow = 'none';
