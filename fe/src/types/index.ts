@@ -1,8 +1,8 @@
-// Types definition for RAG Dataset Builder & AI Knowledge Assistant
+// Types definition for RAG Dataset Builder & Multimodal AI Academic Tutor
 
 export type AppPersonaMode = 'USER' | 'TECH';
+export type TutorStyle = 'academic' | 'socratic';
 
-// End-User Types
 export interface Citation {
   id: string;
   chunkId: string;
@@ -12,13 +12,62 @@ export interface Citation {
   similarityScore: number;
 }
 
+export interface RelatedImage {
+  url: string;
+  documentTitle: string;
+  pageNumber: number;
+  caption?: string;
+  chunkId?: string;
+  sectionPath?: string;
+  similarityScore: number;
+}
+
+export interface ChatAttachment {
+  id: string;
+  type: 'image' | 'document';
+  name: string;
+  sizeBytes: number;
+  mimeType?: string;
+  language?: string;
+  pageCount?: number;
+  url?: string;
+  preview?: string;
+  extractedText?: string;
+  ocrSummary?: string;
+  visionUsed?: boolean;
+  file?: File;
+}
+
 export interface ChatMessage {
   id: string;
   sender: 'user' | 'assistant';
   content: string;
   timestamp: string;
+  attachments?: ChatAttachment[];
   citations?: Citation[];
+  relatedImages?: RelatedImage[];
   suggestedFollowUps?: string[];
+  reaction?: 'like' | 'dislike' | null;
+  retrievalMeta?: {
+    mode?: string;
+    executionTimeMs?: number;
+    chromaTextCount?: number;
+    chromaImageCount?: number;
+    visionUsed?: boolean;
+    filesCount?: number;
+    imagesCount?: number;
+  };
+}
+
+export interface ChatConversation {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  isPinned?: boolean;
+  knowledgeScope: string;
+  tutorStyle: TutorStyle;
+  messages: ChatMessage[];
 }
 
 export interface TopicItem {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   RotateCcw,
   CheckCircle2,
@@ -6,11 +6,23 @@ import {
   BookOpen
 } from 'lucide-react';
 import mockData from '../../data/mockData.json';
+import { ragApi } from '../../api/client';
+import type { QuizQuestion } from '../../types';
 
 export const UserQuizView: React.FC = () => {
-  const { sampleQuiz } = mockData;
+  const [sampleQuiz, setSampleQuiz] = useState<QuizQuestion[]>(mockData.sampleQuiz as QuizQuestion[]);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
   const [showResults, setShowResults] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    ragApi.getQuizQuestions()
+      .then((res) => {
+        if (res.items && res.items.length > 0) {
+          setSampleQuiz(res.items);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleSelectOption = (questionId: string, optionIndex: number) => {
     if (showResults[questionId]) return;
@@ -72,7 +84,7 @@ export const UserQuizView: React.FC = () => {
                 flexDirection: 'column',
                 gap: '14px',
                 padding: '22px',
-                backgroundColor: '#ffffff'
+                backgroundColor: 'var(--bg-surface)'
               }}
             >
               {/* Question Header */}
@@ -96,7 +108,7 @@ export const UserQuizView: React.FC = () => {
               {/* Options */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {item.options.map((opt, optIdx) => {
-                  let optBg = '#ffffff';
+                  let optBg = 'var(--bg-surface)';
                   let optBorder = 'var(--border-medium)';
                   let optText = 'var(--text-primary)';
                   let icon = null;
@@ -145,7 +157,7 @@ export const UserQuizView: React.FC = () => {
                       onMouseLeave={(e) => {
                         if (!isAnswered) {
                           e.currentTarget.style.borderColor = 'var(--border-medium)';
-                          e.currentTarget.style.backgroundColor = '#ffffff';
+                          e.currentTarget.style.backgroundColor = 'var(--bg-surface)';
                         }
                       }}
                     >

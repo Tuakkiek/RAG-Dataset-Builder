@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   Scissors, 
   Sigma, 
@@ -16,28 +16,69 @@ import {
 } from 'lucide-react';
 import mockData from '../../data/mockData.json';
 import type { Chunk } from '../../types';
+import { ragApi } from '../../api/client';
 
 export const ChunkingStudioView: React.FC = () => {
-  const { documents, sampleChunks } = mockData;
-  const [selectedDocId, setSelectedDocId] = useState<string>(documents[0].id);
+  const [documents, setDocuments] = useState<any[]>(mockData.documents);
+  const [sampleChunks, setSampleChunks] = useState<any[]>(mockData.sampleChunks);
+  const [selectedDocId, setSelectedDocId] = useState<string>(mockData.documents[0].id);
   const [strategy, setStrategy] = useState<'SEMANTIC' | 'HEADING' | 'FIXED_WINDOW'>('SEMANTIC');
-  const [maxTokens, setMaxTokens] = useState<number>(512);
+  const [maxTokens, setMaxTokens] = useState<number>(500);
   const [overlapTokens, setOverlapTokens] = useState<number>(50);
+  const [preserveMath, setPreserveMath] = useState<boolean>(true);
+  const [preserveTables, setPreserveTables] = useState<boolean>(true);
   const [showAdvancedSettings, setShowAdvancedSettings] = useState<boolean>(false);
   const [selectedChunk, setSelectedChunk] = useState<Chunk | null>(null);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [appliedNotice, setAppliedNotice] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  useEffect(() => {
+    ragApi.getDocuments({ page: 1, limit: 200 })
+      .then((res) => {
+        if (res.items?.length) {
+          setDocuments(res.items);
+          setSelectedDocId(res.items[0].id);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!selectedDocId || selectedDocId.startsWith('doc_00')) return;
+    ragApi.getDocumentChunks(selectedDocId, 1, 30)
+      .then((res) => {
+        if (res.items?.length) {
+          setSampleChunks(res.items);
+        }
+      })
+      .catch(() => {});
+  }, [selectedDocId]);
+
   const selectedDoc = documents.find(d => d.id === selectedDocId) || documents[0];
 
-  const handleRunChunking = () => {
+  const handleRunChunking = async () => {
     setIsProcessing(true);
-    setTimeout(() => {
-      setIsProcessing(false);
+    try {
+      const res = await ragApi.previewChunking({
+        documentId: selectedDocId,
+        strategy,
+        maxTokens,
+        overlapTokens,
+        preserveMath,
+        preserveTables,
+      });
+      if (res.items?.length) {
+        setSampleChunks(res.items);
+      }
+      setAppliedNotice(`Đã chạy ${strategy} (${res.totalChunks} chunks, ${res.executionTimeMs}ms)`);
+      setTimeout(() => setAppliedNotice(null), 3500);
+    } catch {
       setAppliedNotice(`Đã áp dụng ${strategy} (${maxTokens} tokens)`);
       setTimeout(() => setAppliedNotice(null), 3000);
-    }, 400);
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   const handleCopy = (id: string, text: string) => {
@@ -223,11 +264,21 @@ export const ChunkingStudioView: React.FC = () => {
 
           <div style={{ display: 'flex', gap: '16px', fontSize: '13px', color: 'var(--text-primary)' }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-              <input type="checkbox" defaultChecked style={{ accentColor: 'var(--accent-indigo)' }} />
+              <input
+                type="checkbox"
+                checked={preserveMath}
+                onChange={(e) => setPreserveMath(e.target.checked)}
+                style={{ accentColor: 'var(--accent-indigo)' }}
+              />
               <span>Bảo toàn khối Math</span>
             </label>
             <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-              <input type="checkbox" defaultChecked style={{ accentColor: 'var(--accent-indigo)' }} />
+              <input
+                type="checkbox"
+                checked={preserveTables}
+                onChange={(e) => setPreserveTables(e.target.checked)}
+                style={{ accentColor: 'var(--accent-indigo)' }}
+              />
               <span>Không tách đôi bảng</span>
             </label>
           </div>

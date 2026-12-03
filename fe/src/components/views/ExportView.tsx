@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   FileJson, 
   Search, 
@@ -8,64 +8,58 @@ import {
   FileCheck
 } from 'lucide-react';
 import mockData from '../../data/mockData.json';
+import { ragApi } from '../../api/client';
 
 export const ExportView: React.FC = () => {
-  const { sampleChunks, analyticsOverview } = mockData;
+  const [sampleChunks, setSampleChunks] = useState<any[]>(mockData.sampleChunks);
+  const [analyticsOverview, setAnalyticsOverview] = useState<any>(mockData.analyticsOverview);
+  const [totalMatched, setTotalMatched] = useState<number>(mockData.sampleChunks.length);
   const [filterQuery, setFilterQuery] = useState<string>('');
   const [exportedStatus, setExportedStatus] = useState<string | null>(null);
 
-  const filteredChunks = sampleChunks.filter(c => 
-    c.content.toLowerCase().includes(filterQuery.toLowerCase()) ||
-    c.id.toLowerCase().includes(filterQuery.toLowerCase())
-  );
+  useEffect(() => {
+    ragApi.getAnalyticsOverview()
+      .then((ov) => setAnalyticsOverview(ov))
+      .catch(() => {});
+  }, []);
 
-  const triggerDownload = (fileName: string, content: string, mimeType: string) => {
-    const blob = new Blob([content], { type: mimeType });
-    const url = URL.createObjectURL(blob);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      ragApi.getChunks(filterQuery, 1, 30)
+        .then((res) => {
+          if (res.items) {
+            setSampleChunks(res.items);
+            setTotalMatched(res.total);
+          }
+        })
+        .catch(() => {});
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [filterQuery]);
+
+  const filteredChunks = sampleChunks;
+
+  const triggerDownloadUrl = (fileName: string, url: string) => {
     const link = document.createElement('a');
     link.href = url;
     link.download = fileName;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-
-    setExportedStatus(`Đã xuất tệp ${fileName}`);
+    setExportedStatus(`Đang tải tệp ${fileName} từ server...`);
     setTimeout(() => setExportedStatus(null), 3000);
   };
 
   const handleDownloadChunksJsonl = () => {
-    const jsonlContent = sampleChunks.map(c => JSON.stringify(c)).join('\n');
-    triggerDownload('chunks.jsonl', jsonlContent, 'application/jsonlines');
+    triggerDownloadUrl('chunks.jsonl', ragApi.exportDownloadUrl('chunks-jsonl'));
   };
 
   const handleDownloadParentsJsonl = () => {
-    const parents = [
-      {
-        id: "p_chk_001",
-        documentId: "doc_001",
-        sectionTitle: "3.2 Heuristic Search Strategies",
-        content: "Nội dung bao quát toàn bộ mục 3.2 chứa các chunk con 12, 13",
-        childChunkIds: ["chk_1001", "chk_1002"]
-      }
-    ];
-    const jsonlContent = parents.map(p => JSON.stringify(p)).join('\n');
-    triggerDownload('parents.jsonl', jsonlContent, 'application/jsonlines');
+    triggerDownloadUrl('parents.jsonl', ragApi.exportDownloadUrl('parents-jsonl'));
   };
 
   const handleDownloadStatsJson = () => {
-    const stats = {
-      generatedAt: new Date().toISOString(),
-      datasetOverview: analyticsOverview,
-      distribution: mockData.chunkSizeHistogram,
-      validation: {
-        totalChunksTested: sampleChunks.length,
-        emptyChunks: 0,
-        averageTokens: 156,
-        status: "PASS_ALL_CRITICAL_CHECKS"
-      }
-    };
-    triggerDownload('chunk_stats.json', JSON.stringify(stats, null, 2), 'application/json');
+    triggerDownloadUrl('chunk_stats.json', ragApi.exportDownloadUrl('stats-json'));
   };
 
   return (
@@ -185,9 +179,11 @@ export const ExportView: React.FC = () => {
           <div style={{ padding: '14px 16px', backgroundColor: '#f8fafc', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <CheckCircle2 size={16} color="var(--accent-indigo)" />
-              <div style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--text-primary)' }}>Độ Dài Trung Bình</div>
+              <div style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--text-primary)' }}>Tổng Chunks Chuẩn Hóa</div>
             </div>
-            <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>156 tokens / chunk chuẩn hóa</div>
+            <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
+              {(analyticsOverview?.totalChunks || 82604).toLocaleString()} chunks từ {analyticsOverview?.totalDocuments || 380} tài liệu
+            </div>
           </div>
         </div>
       </div>
@@ -196,7 +192,7 @@ export const ExportView: React.FC = () => {
       <div className="card" style={{ padding: '20px 24px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '12px' }}>
           <div className="card-title" style={{ marginBottom: 0 }}>
-            Danh Sách Phân Đoạn ({filteredChunks.length})
+            Danh Sách Phân Đoạn ({totalMatched.toLocaleString()} kết quả, hiển thị {filteredChunks.length})
           </div>
           <div style={{ position: 'relative', width: '280px' }}>
             <Search size={14} style={{ position: 'absolute', left: '12px', top: '10px', color: 'var(--text-muted)' }} />
