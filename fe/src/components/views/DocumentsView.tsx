@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   Search, 
   BookOpen, 
@@ -7,52 +7,60 @@ import {
 } from 'lucide-react';
 import mockData from '../../data/mockData.json';
 import type { NavTab } from '../layout/Sidebar';
+import { ragApi } from '../../api/client';
 
 interface DocumentsViewProps {
   onNavigate: (tab: NavTab) => void;
 }
 
 export const DocumentsView: React.FC<DocumentsViewProps> = ({ onNavigate }) => {
-  const { documents } = mockData;
-  const [selectedDocId, setSelectedDocId] = useState<string>(documents[0].id);
+  const [documents, setDocuments] = useState<any[]>(mockData.documents);
+  const [selectedDocId, setSelectedDocId] = useState<string>(mockData.documents[0].id);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [activeViewTab, setActiveViewTab] = useState<'markdown' | 'structured'>('markdown');
   const [copied, setCopied] = useState<boolean>(false);
+  const [liveMarkdown, setLiveMarkdown] = useState<string>('');
+  const [liveStructured, setLiveStructured] = useState<any>(null);
+  const [loadingPreview, setLoadingPreview] = useState<boolean>(false);
+
+  useEffect(() => {
+    ragApi.getDocuments({ page: 1, limit: 400 })
+      .then((res) => {
+        if (res.items?.length) {
+          setDocuments(res.items);
+          setSelectedDocId(res.items[0].id);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!selectedDocId || selectedDocId.startsWith('doc_00')) return;
+    setLoadingPreview(true);
+    ragApi.previewDocument(selectedDocId)
+      .then((res) => {
+        setLiveMarkdown(res.markdown || '');
+        setLiveStructured(res.structured || null);
+      })
+      .catch(() => {
+        setLiveMarkdown('');
+        setLiveStructured(null);
+      })
+      .finally(() => setLoadingPreview(false));
+  }, [selectedDocId]);
 
   const selectedDoc = documents.find(d => d.id === selectedDocId) || documents[0];
 
   const filteredDocs = documents.filter(doc => 
     doc.fileName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    doc.category.toLowerCase().includes(searchQuery.toLowerCase())
+    doc.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    (doc.title || '').toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const sampleMarkdownContent = `# ${selectedDoc.fileName.replace('.pdf', '')}
-
-## 1. Giới thiệu tổng quan
-Tài liệu học thuật được trích xuất qua pipeline **MinerU (v0.8.2)**. Các cấu trúc tiêu đề, công thức toán học và bảng biểu được nhận diện và bảo toàn phục vụ phân đoạn tri thức (Chunking).
-
-### 1.1 Khái niệm Heuristic Search & A* Search
-Trong lý thuyết trí tuệ nhân tạo, giải thuật tìm kiếm heuristic đóng vai trò cốt lõi để thu hẹp không gian trạng thái. Hàm đánh giá được định nghĩa qua công thức:
-
-$$f(n) = g(n) + h(n)$$
-
-Trong đó:
-- $g(n)$ là chi phí thực tế từ điểm xuất phát tới nút $n$.
-- $h(n)$ là ước lượng chi phí từ $n$ tới mục tiêu (Heuristic).
-
-### 1.2 Bảng so sánh các giải thuật tìm kiếm
-| Thuật toán | Tính đầy đủ (Complete) | Tính tối ưu (Optimal) | Độ phức tạp thời gian |
-| :--- | :---: | :---: | :---: |
-| **BFS** | Có | Có (chi phí đều) | $O(b^d)$ |
-| **DFS** | Không | Không | $O(b^m)$ |
-| **A* Search** | Có | Có (nếu $h(n)$ admissible) | $O(b^d)$ |
-
----
-*Ghi chú: Đã lưu trữ metadata trang gốc [Trang 1 -> ${selectedDoc.pageCount}].*
-`;
+  const displayedMarkdown = liveMarkdown || `# ${selectedDoc.fileName.replace('.pdf', '')}\n\nĐang tải hoặc chưa có dữ liệu xem trước từ MinerU...`;
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(sampleMarkdownContent);
+    navigator.clipboard.writeText(displayedMarkdown);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -228,7 +236,7 @@ Trong đó:
                   fontFamily: 'var(--font-sans)'
                 }}
               >
-                {sampleMarkdownContent}
+                {loadingPreview ? 'Đang tải nội dung MinerU...' : displayedMarkdown}
               </div>
             ) : (
               <pre 
@@ -245,18 +253,11 @@ Trong đó:
                 }}
               >
                 {JSON.stringify(
-                  {
+                  liveStructured || {
                     documentId: selectedDoc.id,
                     fileName: selectedDoc.fileName,
                     status: "PARSED_SUCCESS",
-                    engine: "MinerU-v0.8.2",
                     pages: selectedDoc.pageCount,
-                    blocks: [
-                      { type: "header", level: 1, text: selectedDoc.fileName },
-                      { type: "paragraph", text: "Tài liệu học thuật được trích xuất tự động qua pipeline MinerU..." },
-                      { type: "equation", math: "f(n) = g(n) + h(n)", format: "latex" },
-                      { type: "table", rows: 4, cols: 4, label: "So sánh giải thuật tìm kiếm" }
-                    ]
                   }, 
                   null, 
                   2

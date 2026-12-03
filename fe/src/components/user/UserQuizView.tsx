@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   RotateCcw,
   CheckCircle2,
@@ -6,11 +6,23 @@ import {
   BookOpen
 } from 'lucide-react';
 import mockData from '../../data/mockData.json';
+import { ragApi } from '../../api/client';
+import type { QuizQuestion } from '../../types';
 
 export const UserQuizView: React.FC = () => {
-  const { sampleQuiz } = mockData;
+  const [sampleQuiz, setSampleQuiz] = useState<QuizQuestion[]>(mockData.sampleQuiz as QuizQuestion[]);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
   const [showResults, setShowResults] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    ragApi.getQuizQuestions()
+      .then((res) => {
+        if (res.items && res.items.length > 0) {
+          setSampleQuiz(res.items);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleSelectOption = (questionId: string, optionIndex: number) => {
     if (showResults[questionId]) return;

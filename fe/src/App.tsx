@@ -8,6 +8,7 @@ import { DashboardView } from './components/views/DashboardView';
 import { DocumentsView } from './components/views/DocumentsView';
 import { ChunkingStudioView } from './components/views/ChunkingStudioView';
 import { ExportView } from './components/views/ExportView';
+import { PlaygroundView } from './components/views/PlaygroundView';
 import type { AppPersonaMode } from './types';
 
 export function App() {
@@ -50,6 +51,8 @@ export function App() {
         return <ChunkingStudioView />;
       case 'export':
         return <ExportView />;
+      case 'playground':
+        return <PlaygroundView />;
 
       default:
         return <UserChatView />;

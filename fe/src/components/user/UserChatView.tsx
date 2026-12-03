@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   Send, 
   BookOpen, 
@@ -11,24 +11,84 @@ import {
   Sparkles
 } from 'lucide-react';
 import type { ChatMessage, Citation } from '../../types';
+import { ragApi } from '../../api/client';
 
 interface UserChatViewProps {
   initialQuery?: string;
 }
 
+const FormattedMessageText: React.FC<{ content: string }> = ({ content }) => {
+  const renderInline = (text: string) => {
+    const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g);
+    return parts.map((part, idx) => {
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+        return <strong key={idx} style={{ fontWeight: 600 }}>{part.slice(2, -2)}</strong>;
+      }
+      if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+        return <em key={idx} style={{ fontStyle: 'italic' }}>{part.slice(1, -1)}</em>;
+      }
+      if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+        return (
+          <code
+            key={idx}
+            style={{
+              backgroundColor: 'rgba(79, 70, 229, 0.08)',
+              color: 'var(--accent-indigo-text)',
+              padding: '1px 5px',
+              borderRadius: '4px',
+              fontSize: '0.9em',
+              fontFamily: 'var(--font-mono)',
+            }}
+          >
+            {part.slice(1, -1)}
+          </code>
+        );
+      }
+      return <React.Fragment key={idx}>{part}</React.Fragment>;
+    });
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+      {content.split('\n').map((line, i) => {
+        const trimmed = line.trim();
+        if (!trimmed) return <div key={i} style={{ height: '4px' }} />;
+        if (trimmed.startsWith('### ')) {
+          return (
+            <div key={i} style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '6px' }}>
+              {renderInline(trimmed.slice(4))}
+            </div>
+          );
+        }
+        if (trimmed.startsWith('- ')) {
+          return (
+            <div key={i} style={{ paddingLeft: '14px', display: 'flex', gap: '8px' }}>
+              <span>•</span>
+              <span>{renderInline(trimmed.slice(2))}</span>
+            </div>
+          );
+        }
+        return <div key={i}>{renderInline(line)}</div>;
+      })}
+    </div>
+  );
+};
+
 export const UserChatView: React.FC<UserChatViewProps> = ({ initialQuery = '' }) => {
+  const [totalChunksCount, setTotalChunksCount] = useState<number>(82604);
+  const [totalDocsCount, setTotalDocsCount] = useState<number>(380);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'msg_1',
       sender: 'assistant',
-      content: `Hệ thống đã lập chỉ mục **48 tài liệu học thuật** môn Trí tuệ Nhân tạo (sách kinh điển, giáo trình ĐH Bách Khoa, ĐHQG, bài giảng MIT và UC Berkeley).
+      content: `Hệ thống đã lập chỉ mục **380 tài liệu học thuật (82,604 chunks)** môn Trí tuệ Nhân tạo vào **ChromaDB** (sách kinh điển, giáo trình, bài báo khoa học, bài giảng MIT, Cornell, Maryland và UC Berkeley).
 
-Mọi câu trả lời đều được **trích dẫn số trang và tên sách cụ thể** để bạn đối soát. Bạn có thể đặt câu hỏi về giải thuật tìm kiếm, CSP, lý thuyết trò chơi hoặc học máy.`,
-      timestamp: '14:30',
+Mọi câu trả lời đều được **trích dẫn số trang, chunk ID và tên tài liệu cụ thể** để bạn đối soát. Bạn có thể đặt câu hỏi về giải thuật tìm kiếm, CSP, lý thuyết trò chơi, học tăng cường hoặc học sâu.`,
+      timestamp: 'Sẵn sàng',
       suggestedFollowUps: [
         'Thuật toán A* hoạt động như thế nào và điều kiện tối ưu?',
-        'Hàm heuristic admissible khác consistent như thế nào?',
-        'Nguyên lý cắt tỉa Alpha-Beta trong trò chơi đối kháng'
+        'Quy trình thuật toán Contrastive Divergence (CD) huấn luyện RBM?',
+        'How is Information or Entropy defined in decision tree learning?'
       ]
     }
   ]);
@@ -39,28 +99,24 @@ Mọi câu trả lời đều được **trích dẫn số trang và tên sách 
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [knowledgeScope, setKnowledgeScope] = useState<string>('ALL');
 
-  const sampleCitations: Citation[] = [
-    {
-      id: 'cite_1',
-      chunkId: 'chk_1001',
-      documentTitle: 'EN_BK_001_AI Agents in Depth.pdf',
-      pageNumber: 45,
-      snippet: 'It evaluates nodes by combining g(n), the cost to reach the node, and h(n), the cost to get from the node to the goal: f(n) = g(n) + h(n). Since g(n) gives the path cost and h(n) is the estimated cost, f(n) represents the estimated cost of the cheapest solution.',
-      similarityScore: 0.942
-    },
-    {
-      id: 'cite_2',
-      chunkId: 'chk_1002',
-      documentTitle: 'EN_BK_001_AI Agents in Depth.pdf',
-      pageNumber: 46,
-      snippet: 'An admissible heuristic is one that never overestimates the cost to reach the goal. Admissible heuristics are by nature optimistic, because they think the cost of solving the problem is less than it actually is.',
-      similarityScore: 0.887
+  useEffect(() => {
+    if (initialQuery) {
+      setInput(initialQuery);
     }
-  ];
+  }, [initialQuery]);
 
-  const handleSend = (queryText?: string) => {
-    const textToSend = queryText || input;
-    if (!textToSend.trim()) return;
+  useEffect(() => {
+    ragApi.getAnalyticsOverview()
+      .then((stats) => {
+        if (stats.totalChunks > 0) setTotalChunksCount(stats.totalChunks);
+        if (stats.totalDocuments > 0) setTotalDocsCount(stats.totalDocuments);
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleSend = async (queryText?: string) => {
+    const textToSend = (queryText || input).trim();
+    if (!textToSend || isTyping) return;
 
     const userMsg: ChatMessage = {
       id: `usr_${Date.now()}`,
@@ -70,37 +126,41 @@ Mọi câu trả lời đều được **trích dẫn số trang và tên sách 
     };
 
     setMessages(prev => [...prev, userMsg]);
-    setInput('');
+    if (!queryText) setInput('');
     setIsTyping(true);
 
-    setTimeout(() => {
-      setIsTyping(false);
+    try {
+      const historyPayload = messages.slice(-6).map((m) => ({
+        sender: m.sender,
+        content: m.content,
+      }));
+      const res = await ragApi.chatCompletion({
+        message: textToSend,
+        knowledgeScope,
+        conversationHistory: historyPayload,
+        topK: 5,
+      });
+
       const aiResponse: ChatMessage = {
         id: `ai_${Date.now()}`,
         sender: 'assistant',
-        content: `Dựa trên tài liệu đối soát trong kho tri thức:
-
-### 1. Nguyên lý thuật toán A* Search
-Thuật toán **A* (A-Star Search)** đánh giá từng nút $n$ trong không gian trạng thái thông qua hàm chi phí:
-
-$$f(n) = g(n) + h(n)$$
-
-Trong đó:
-- $g(n)$: Chi phí thực tế đã tích lũy từ trạng thái xuất phát đến nút $n$.
-- $h(n)$: Chi phí ước lượng từ nút $n$ đến đích (hàm Heuristic).
-
-### 2. Điều kiện bảo đảm tính tối ưu (Optimality)
-- **Trên cây tìm kiếm (Tree Search):** Hàm $h(n)$ phải thỏa mãn tính **chấp nhận được (admissible)**: không bao giờ ước lượng lớn hơn chi phí thực tế nhỏ nhất ($h(n) \\le h^*(n)$).
-- **Trên đồ thị tìm kiếm (Graph Search):** Hàm $h(n)$ cần thỏa mãn tính **nhất quán (consistent)**: với mọi trạng thái kế tiếp $n'$ qua hành động $a$, ta có $h(n) \\le c(n, a, n') + h(n')$.`,
+        content: res.answer,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        citations: sampleCitations,
-        suggestedFollowUps: [
-          'Tại sao A* với h(n) = 0 tương đương với Dijkstra?',
-          'Độ phức tạp bộ nhớ của A* và cách khắc phục bằng IDA*'
-        ]
+        citations: res.citations,
+        suggestedFollowUps: res.suggestedFollowUps,
       };
       setMessages(prev => [...prev, aiResponse]);
-    }, 600);
+    } catch (err) {
+      const aiErr: ChatMessage = {
+        id: `err_${Date.now()}`,
+        sender: 'assistant',
+        content: `Không thể kết nối tới Backend RAG (http://localhost:8000). Vui lòng kiểm tra server FastAPI đang chạy.\n\nChi tiết: ${String(err)}`,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      };
+      setMessages(prev => [...prev, aiErr]);
+    } finally {
+      setIsTyping(false);
+    }
   };
 
   const handleCopy = (id: string, text: string) => {
@@ -134,15 +194,16 @@ Trong đó:
             className="input-control"
             style={{ width: 'auto', padding: '5px 12px', fontSize: '13px', height: '34px', borderColor: 'var(--border-medium)' }}
           >
-            <option value="ALL">Toàn bộ 48 giáo trình & bài giảng</option>
-            <option value="VI_TEXTBOOKS">Giáo trình tiếng Việt (ĐH Bách Khoa, ĐHQG)</option>
-            <option value="INTL_UNIVERSITIES">Bài giảng quốc tế (MIT, UC Berkeley)</option>
-            <option value="PAPERS">Bài báo nghiên cứu khoa học</option>
+            <option value="ALL">Toàn bộ {totalDocsCount} tài liệu & giáo trình</option>
+            <option value="VI_TEXTBOOKS">Sách & Giáo trình (Books & Textbooks)</option>
+            <option value="INTL_UNIVERSITIES">ĐH Quốc tế (Cornell, MIT, UCB, Maryland)</option>
+            <option value="PAPERS">Bài báo KH & Báo cáo kỹ thuật</option>
+            <option value="GUIDES">Hướng dẫn thực hành & Ghi chú</option>
           </select>
         </div>
 
         <div className="badge badge-indigo">
-          <span>Kho tài liệu: <strong>5,640 chunks</strong></span>
+          <span>Kho tài liệu: <strong>{totalChunksCount.toLocaleString()} chunks</strong></span>
         </div>
       </div>
 
@@ -186,11 +247,10 @@ Trong đó:
                   color: isUser ? 'var(--accent-indigo-text)' : 'var(--text-primary)',
                   fontSize: '14.5px',
                   lineHeight: '1.75',
-                  whiteSpace: 'pre-line',
                   boxShadow: 'var(--shadow-card)'
                 }}
               >
-                {msg.content}
+                <FormattedMessageText content={msg.content} />
 
                 {/* Academic Footnotes / Citations (Perplexity Style with Emerald) */}
                 {msg.citations && msg.citations.length > 0 && (

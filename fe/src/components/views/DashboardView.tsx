@@ -1,16 +1,36 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   ArrowUpRight
 } from 'lucide-react';
 import mockData from '../../data/mockData.json';
 import type { NavTab } from '../layout/Sidebar';
+import { ragApi } from '../../api/client';
 
 interface DashboardViewProps {
   onNavigate: (tab: NavTab) => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
-  const { analyticsOverview, categoryStats, chunkSizeHistogram, documents } = mockData;
+  const [analyticsOverview, setAnalyticsOverview] = useState<any>(mockData.analyticsOverview);
+  const [categoryStats, setCategoryStats] = useState<any[]>(mockData.categoryStats);
+  const [chunkSizeHistogram, setChunkSizeHistogram] = useState<any[]>(mockData.chunkSizeHistogram);
+  const [documents, setDocuments] = useState<any[]>(mockData.documents);
+
+  useEffect(() => {
+    Promise.all([
+      ragApi.getAnalyticsOverview(),
+      ragApi.getAnalyticsDistribution(),
+      ragApi.getChunkHistogram(),
+      ragApi.getDocuments({ page: 1, limit: 8 }),
+    ])
+      .then(([ov, dist, hist, docs]) => {
+        setAnalyticsOverview(ov);
+        if (dist.items?.length) setCategoryStats(dist.items);
+        if (hist.items?.length) setChunkSizeHistogram(hist.items);
+        if (docs.items?.length) setDocuments(docs.items);
+      })
+      .catch(() => {});
+  }, []);
 
   const kpiItems = [
     { title: 'Tài liệu đã nhập', value: analyticsOverview.totalDocuments.toLocaleString(), sub: 'Sách, giáo trình, bài báo' },
@@ -76,7 +96,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                   <div 
                     style={{ 
                       height: '100%', 
-                      width: `${cat.percentage * 2}%`, 
+                      width: `${Math.min(100, cat.percentage * 2)}%`, 
                       backgroundColor: i === 0 ? 'var(--accent-indigo)' : i === 1 ? 'var(--accent-emerald)' : 'var(--accent-amber)',
                       borderRadius: '4px' 
                     }} 

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   BookOpen, 
   Search, 
@@ -8,13 +8,27 @@ import {
   ArrowRight
 } from 'lucide-react';
 import mockData from '../../data/mockData.json';
+import { ragApi } from '../../api/client';
+import type { TopicItem } from '../../types';
 
 interface UserTopicsViewProps {
   onSelectQuestion: (query: string) => void;
 }
 
 export const UserTopicsView: React.FC<UserTopicsViewProps> = ({ onSelectQuestion }) => {
-  const { userTopics } = mockData;
+  const [userTopics, setUserTopics] = useState<TopicItem[]>(mockData.userTopics as TopicItem[]);
+  const [totalDocs, setTotalDocs] = useState<number>(380);
+
+  useEffect(() => {
+    ragApi.getTopics()
+      .then((res) => {
+        if (res.items && res.items.length > 0) {
+          setUserTopics(res.items);
+          setTotalDocs(res.totalDocuments);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const getTopicMeta = (id: string) => {
     switch (id) {
@@ -65,7 +79,7 @@ export const UserTopicsView: React.FC<UserTopicsViewProps> = ({ onSelectQuestion
             Chuyên Đề Môn Trí Tuệ Nhân Tạo
           </h2>
           <p className="page-desc">
-            Các chủ đề cốt lõi được trích xuất từ 48 giáo trình. Chọn câu hỏi mẫu để đối soát tài liệu trong khung tra cứu.
+            Các chủ đề cốt lõi được trích xuất từ {totalDocs} giáo trình & tài liệu chuẩn hóa. Chọn câu hỏi mẫu để đối soát tài liệu trong khung tra cứu.
           </p>
         </div>
       </div>

@@ -7,6 +7,7 @@ import {
   FolderKanban, 
   Scissors, 
   DownloadCloud, 
+  Sparkles,
   ChevronLeft,
   ChevronRight,
   Library
@@ -48,6 +49,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'dashboard', label: 'Tổng quan kho dữ liệu', icon: <LayoutDashboard size={17} /> },
     { id: 'documents', label: 'Tài liệu & MinerU', icon: <FolderKanban size={17} /> },
     { id: 'chunking', label: 'Trực quan hóa Chunking', icon: <Scissors size={17} /> },
+    { id: 'playground', label: 'RAG Playground', icon: <Sparkles size={17} /> },
     { id: 'export', label: 'Kiểm định & Xuất file', icon: <DownloadCloud size={17} /> }
   ];
 

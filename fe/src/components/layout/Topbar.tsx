@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import type { NavTab } from './Sidebar';
 import { 
   FileText,
@@ -6,6 +6,7 @@ import {
   SlidersHorizontal
 } from 'lucide-react';
 import type { AppPersonaMode } from '../../types';
+import { ragApi } from '../../api/client';
 
 interface TopbarProps {
   activeTab: NavTab;
@@ -18,6 +19,17 @@ export const Topbar: React.FC<TopbarProps> = ({
   personaMode, 
   onPersonaChange 
 }) => {
+  const [loadedChunks, setLoadedChunks] = useState<number>(82604);
+
+  useEffect(() => {
+    ragApi.getReady()
+      .then((res) => {
+        if (res.chroma_text_vectors > 0) {
+          setLoadedChunks(res.chroma_text_vectors);
+        }
+      })
+      .catch(() => {});
+  }, []);
   const getTabLabel = () => {
     switch (activeTab) {
       case 'user-chat':
@@ -34,6 +46,8 @@ export const Topbar: React.FC<TopbarProps> = ({
         return 'Trực quan hóa Chunking';
       case 'export':
         return 'Kiểm định & Xuất dữ liệu';
+      case 'playground':
+        return 'RAG Playground';
       default:
         return 'RAG Platform';
     }
@@ -125,7 +139,7 @@ export const Topbar: React.FC<TopbarProps> = ({
       <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
         <div className="badge badge-emerald" style={{ padding: '4px 10px', fontSize: '12.5px' }}>
           <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: 'var(--accent-emerald)', display: 'inline-block' }} />
-          <span><strong>5,640</strong> Chunks Đã Nạp</span>
+          <span><strong>{loadedChunks.toLocaleString()}</strong> Chunks ChromaDB</span>
         </div>
 
         <a

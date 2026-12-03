@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   Sparkles, 
   Search, 
@@ -11,29 +11,43 @@ import {
   Layers
 } from 'lucide-react';
 import mockData from '../../data/mockData.json';
+import { ragApi } from '../../api/client';
 
 export const PlaygroundView: React.FC = () => {
   const { sampleRetrievalTest } = mockData;
   const [queryInput, setQueryInput] = useState<string>(sampleRetrievalTest.query);
   const [isSearching, setIsSearching] = useState<boolean>(false);
-  const [results, setResults] = useState(sampleRetrievalTest.results);
+  const [results, setResults] = useState<any[]>(sampleRetrievalTest.results);
+  const [executionTimeMs, setExecutionTimeMs] = useState<number>(sampleRetrievalTest.executionTimeMs);
+  const [synthesizedAnswer, setSynthesizedAnswer] = useState<string>('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const sampleQueries = [
     "Thuật toán A* là gì và điều kiện tối ưu?",
-    "Hàm Heuristic admissible và consistent",
-    "So sánh BFS và DFS trong không gian trạng thái",
-    "Công thức suy diễn đồ thị tìm kiếm"
+    "Contrastive Divergence algorithm in RBM",
+    "Information or Entropy in decision tree learning",
+    "Uniform Cost Search vs heuristic function"
   ];
 
-  const handleSearch = () => {
-    if (!queryInput.trim()) return;
+  const handleSearch = async (overrideQuery?: string) => {
+    const q = (overrideQuery ?? queryInput).trim();
+    if (!q) return;
     setIsSearching(true);
-    setTimeout(() => {
-      setIsSearching(false);
+    try {
+      const res = await ragApi.retrievalSearch({ query: q, topK: 5, useParentContext: true });
+      setResults(res.results);
+      setExecutionTimeMs(res.executionTimeMs);
+      setSynthesizedAnswer(res.synthesizedAnswer);
+    } catch {
       setResults(sampleRetrievalTest.results);
-    }, 400);
+    } finally {
+      setIsSearching(false);
+    }
   };
+
+  useEffect(() => {
+    handleSearch(sampleRetrievalTest.query);
+  }, []);
 
   const handleCopyChunk = (chunkId: string, content: string) => {
     navigator.clipboard.writeText(content);
@@ -72,7 +86,7 @@ export const PlaygroundView: React.FC = () => {
             />
           </div>
           <button 
-            onClick={handleSearch}
+            onClick={() => handleSearch()}
             disabled={isSearching}
             className="btn btn-primary"
             style={{ 
@@ -94,7 +108,7 @@ export const PlaygroundView: React.FC = () => {
               key={i}
               onClick={() => {
                 setQueryInput(q);
-                handleSearch();
+                handleSearch(q);
               }}
               style={{
                 fontSize: '12.5px',
@@ -141,13 +155,8 @@ export const PlaygroundView: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ fontSize: '14px', color: 'var(--text-primary)', lineHeight: '1.75', backgroundColor: '#f8fafc', padding: '16px 20px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
-          <p>
-            Thuật toán <strong>A* Search</strong> là giải thuật tìm kiếm heuristic tối ưu dựa trên hàm đánh giá <code style={{ color: 'var(--accent-indigo)', fontWeight: 600 }}>f(n) = g(n) + h(n)</code>, kết hợp giữa chi phí thực tế từ điểm xuất phát <code style={{ color: 'var(--accent-indigo)', fontWeight: 600 }}>g(n)</code> và chi phí ước lượng tới đích <code style={{ color: 'var(--accent-indigo)', fontWeight: 600 }}>h(n)</code>.
-          </p>
-          <p style={{ marginTop: '8px' }}>
-            <strong>Điều kiện tối ưu:</strong> Trên đồ thị cây (Tree Search), heuristic <code style={{ color: 'var(--accent-indigo)', fontWeight: 600 }}>h(n)</code> phải <em>admissible</em> (không bao giờ ước lượng vượt quá chi phí thực tế). Trên đồ thị tổng quát (Graph Search), heuristic cần thỏa mãn tính <em>consistent</em> (đơn điệu).
-          </p>
+        <div style={{ fontSize: '14px', color: 'var(--text-primary)', lineHeight: '1.75', backgroundColor: '#f8fafc', padding: '16px 20px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)', whiteSpace: 'pre-line' }}>
+          {synthesizedAnswer || 'Đang truy xuất dữ liệu từ ChromaDB...'}
         </div>
       </div>
 
@@ -162,7 +171,7 @@ export const PlaygroundView: React.FC = () => {
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-muted)' }}>
             <Clock size={14} color="var(--accent-emerald)" />
-            <span>Thời gian truy xuất: <strong style={{ color: 'var(--text-primary)' }}>{sampleRetrievalTest.executionTimeMs} ms</strong></span>
+            <span>Thời gian truy xuất: <strong style={{ color: 'var(--text-primary)' }}>{executionTimeMs} ms</strong></span>
           </div>
         </div>
 
@@ -206,7 +215,7 @@ export const PlaygroundView: React.FC = () => {
                 {/* Section Path Tags */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-muted)' }}>
                   <span>Vị trí:</span>
-                  {item.chunk.metadata.sectionPath.map((sec, sIdx) => (
+                  {(item.chunk.metadata.sectionPath || []).map((sec: string, sIdx: number) => (
                     <span key={sIdx} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                       {sIdx > 0 && <ArrowRight size={10} color="var(--text-muted)" />}
                       <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>{sec}</span>
