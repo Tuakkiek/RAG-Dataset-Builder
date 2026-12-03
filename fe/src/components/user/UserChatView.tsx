@@ -1,512 +1,654 @@
-import React, { useEffect, useState } from 'react';
-import { 
-  Send, 
-  BookOpen, 
-  Copy, 
-  Check, 
-  ExternalLink, 
-  X, 
-  FileText,
+import React, { useEffect, useRef, useState } from 'react';
+import {
   BookmarkCheck,
-  Sparkles
+  FileText,
+  Search,
+  Sparkles,
+  Upload,
+  X,
 } from 'lucide-react';
-import type { ChatMessage, Citation } from '../../types';
+import type {
+  ChatAttachment,
+  ChatConversation,
+  ChatMessage,
+  Citation,
+  TutorStyle,
+} from '../../types';
 import { ragApi } from '../../api/client';
+import { ChatInput } from './ChatInput';
+import { ChatMessageItem } from './ChatMessageItem';
+import { ImageLightbox } from './ImageLightbox';
+import { DocumentViewerModal } from './DocumentViewerModal';
 
 interface UserChatViewProps {
+  conversation: ChatConversation;
+  onUpdateConversation: (updater: (prev: ChatConversation) => ChatConversation) => void;
   initialQuery?: string;
+  onConsumeInitialQuery?: () => void;
+  topK: number;
+  totalDocsCount: number;
+  showSearchBar: boolean;
+  onCloseSearchBar: () => void;
 }
 
-const FormattedMessageText: React.FC<{ content: string }> = ({ content }) => {
-  const renderInline = (text: string) => {
-    const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g);
-    return parts.map((part, idx) => {
-      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-        return <strong key={idx} style={{ fontWeight: 600 }}>{part.slice(2, -2)}</strong>;
-      }
-      if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
-        return <em key={idx} style={{ fontStyle: 'italic' }}>{part.slice(1, -1)}</em>;
-      }
-      if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
-        return (
-          <code
-            key={idx}
-            style={{
-              backgroundColor: 'rgba(79, 70, 229, 0.08)',
-              color: 'var(--accent-indigo-text)',
-              padding: '1px 5px',
-              borderRadius: '4px',
-              fontSize: '0.9em',
-              fontFamily: 'var(--font-mono)',
-            }}
-          >
-            {part.slice(1, -1)}
-          </code>
-        );
-      }
-      return <React.Fragment key={idx}>{part}</React.Fragment>;
-    });
+const STARTER_PROMPTS = [
+  {
+    title: 'Giải thuật Tìm kiếm A*',
+    desc: 'Nguyên lý f(n) = g(n) + h(n) và điều kiện tối ưu',
+    query: 'Thuật toán A* hoạt động như thế nào và điều kiện nào đảm bảo tính tối ưu?',
+  },
+  {
+    title: 'Contrastive Divergence (RBM)',
+    desc: 'Quy trình k bước Gibbs sampling trong RBM',
+    query: 'Quy trình thuật toán Contrastive Divergence (CD) huấn luyện RBM?',
+  },
+  {
+    title: 'Entropy & Decision Tree',
+    desc: 'Công thức Information Gain & phân nhánh',
+    query: 'How is Information or Entropy defined in decision tree learning?',
+  },
+  {
+    title: 'Cơ chế Self-Attention',
+    desc: 'Scaled Dot-Product Attention trong Transformer',
+    query: 'Giải thích cơ chế Self-Attention trong Transformer và công thức Scaled Dot-Product Attention.',
+  },
+];
+
+export const UserChatView: React.FC<UserChatViewProps> = ({
+  conversation,
+  onUpdateConversation,
+  initialQuery = '',
+  onConsumeInitialQuery,
+  topK,
+  totalDocsCount,
+  showSearchBar,
+  onCloseSearchBar,
+}) => {
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [streamingMsgId, setStreamingMsgId] = useState<string | null>(null);
+  const [streamingStatus, setStreamingStatus] = useState<string>('');
+  const [inChatSearch, setInChatSearch] = useState('');
+  const [externalText, setExternalText] = useState('');
+
+  // Modals
+  const [lightbox, setLightbox] = useState<{ url: string; name: string; subtitle?: string } | null>(null);
+  const [viewingDoc, setViewingDoc] = useState<ChatAttachment | null>(null);
+  const [activeCitation, setActiveCitation] = useState<Citation | null>(null);
+
+  // Drag & drop + streaming typewriter refs
+  const [isDragging, setIsDragging] = useState(false);
+  const [droppedFilesBatch, setDroppedFilesBatch] = useState<{ id: number; files: File[] } | null>(null);
+  const dragCounterRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const typewriterTimerRef = useRef<number | null>(null);
+  const targetTextRef = useRef<string>('');
+  const displayedLenRef = useRef<number>(0);
+  const streamFinishedRef = useRef<boolean>(false);
+  const bottomAnchorRef = useRef<HTMLDivElement>(null);
+
+  const stopTypewriter = () => {
+    if (typewriterTimerRef.current !== null) {
+      window.clearInterval(typewriterTimerRef.current);
+      typewriterTimerRef.current = null;
+    }
   };
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-      {content.split('\n').map((line, i) => {
-        const trimmed = line.trim();
-        if (!trimmed) return <div key={i} style={{ height: '4px' }} />;
-        if (trimmed.startsWith('### ')) {
-          return (
-            <div key={i} style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '6px' }}>
-              {renderInline(trimmed.slice(4))}
-            </div>
-          );
-        }
-        if (trimmed.startsWith('- ')) {
-          return (
-            <div key={i} style={{ paddingLeft: '14px', display: 'flex', gap: '8px' }}>
-              <span>•</span>
-              <span>{renderInline(trimmed.slice(2))}</span>
-            </div>
-          );
-        }
-        return <div key={i}>{renderInline(line)}</div>;
-      })}
-    </div>
-  );
-};
-
-export const UserChatView: React.FC<UserChatViewProps> = ({ initialQuery = '' }) => {
-  const [totalChunksCount, setTotalChunksCount] = useState<number>(82604);
-  const [totalDocsCount, setTotalDocsCount] = useState<number>(380);
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'msg_1',
-      sender: 'assistant',
-      content: `Hệ thống đã lập chỉ mục **380 tài liệu học thuật (82,604 chunks)** môn Trí tuệ Nhân tạo vào **ChromaDB** (sách kinh điển, giáo trình, bài báo khoa học, bài giảng MIT, Cornell, Maryland và UC Berkeley).
-
-Mọi câu trả lời đều được **trích dẫn số trang, chunk ID và tên tài liệu cụ thể** để bạn đối soát. Bạn có thể đặt câu hỏi về giải thuật tìm kiếm, CSP, lý thuyết trò chơi, học tăng cường hoặc học sâu.`,
-      timestamp: 'Sẵn sàng',
-      suggestedFollowUps: [
-        'Thuật toán A* hoạt động như thế nào và điều kiện tối ưu?',
-        'Quy trình thuật toán Contrastive Divergence (CD) huấn luyện RBM?',
-        'How is Information or Entropy defined in decision tree learning?'
-      ]
-    }
-  ]);
-
-  const [input, setInput] = useState<string>(initialQuery);
-  const [isTyping, setIsTyping] = useState<boolean>(false);
-  const [activeCitation, setActiveCitation] = useState<Citation | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [knowledgeScope, setKnowledgeScope] = useState<string>('ALL');
+  useEffect(() => {
+    return () => {
+      stopTypewriter();
+      abortControllerRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     if (initialQuery) {
-      setInput(initialQuery);
+      setExternalText(initialQuery);
+      onConsumeInitialQuery?.();
     }
-  }, [initialQuery]);
+  }, [initialQuery, onConsumeInitialQuery]);
+
+  const lastMsgContentLen =
+    conversation.messages[conversation.messages.length - 1]?.content?.length || 0;
 
   useEffect(() => {
-    ragApi.getAnalyticsOverview()
-      .then((stats) => {
-        if (stats.totalChunks > 0) setTotalChunksCount(stats.totalChunks);
-        if (stats.totalDocuments > 0) setTotalDocsCount(stats.totalDocuments);
-      })
-      .catch(() => {});
-  }, []);
+    bottomAnchorRef.current?.scrollIntoView({
+      behavior: streamingMsgId ? 'auto' : 'smooth',
+    });
+  }, [conversation.messages.length, lastMsgContentLen, streamingMsgId]);
 
-  const handleSend = async (queryText?: string) => {
-    const textToSend = (queryText || input).trim();
-    if (!textToSend || isTyping) return;
+  const handleSendMessage = async (text: string, attachments: ChatAttachment[]) => {
+    if (isGenerating) return;
+    const trimmed = text.trim();
+    if (!trimmed && attachments.length === 0) return;
 
-    const userMsg: ChatMessage = {
-      id: `usr_${Date.now()}`,
+    stopTypewriter();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    targetTextRef.current = '';
+    displayedLenRef.current = 0;
+    streamFinishedRef.current = false;
+
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const userMsgId = `usr_${Date.now()}`;
+    const aiMsgId = `ai_${Date.now() + 1}`;
+
+    const serializableAtts: ChatAttachment[] = attachments.map((a) => ({
+      id: a.id,
+      type: a.type,
+      name: a.name,
+      sizeBytes: a.sizeBytes,
+      mimeType: a.mimeType,
+      language: a.language,
+      url: a.url,
+    }));
+
+    const userMessage: ChatMessage = {
+      id: userMsgId,
       sender: 'user',
-      content: textToSend,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      content: trimmed || (attachments.length > 0 ? 'Phân tích tài liệu / hình ảnh đính kèm.' : ''),
+      timestamp: nowTime,
+      attachments: serializableAtts.length > 0 ? serializableAtts : undefined,
     };
 
-    setMessages(prev => [...prev, userMsg]);
-    if (!queryText) setInput('');
-    setIsTyping(true);
+    const placeholderAiMessage: ChatMessage = {
+      id: aiMsgId,
+      sender: 'assistant',
+      content: '',
+      timestamp: nowTime,
+    };
+
+    const autoTitle =
+      conversation.messages.length === 0
+        ? (trimmed || attachments[0]?.name || 'Hỏi đáp đa phương thức').slice(0, 52)
+        : conversation.title;
+
+    const historyPayload = conversation.messages.slice(-6).map((m) => ({
+      sender: m.sender,
+      content: m.content,
+    }));
+
+    onUpdateConversation((prev) => ({
+      ...prev,
+      title: autoTitle,
+      updatedAt: new Date().toISOString(),
+      messages: [...prev.messages, userMessage, placeholderAiMessage],
+    }));
+
+    setIsGenerating(true);
+    setStreamingMsgId(aiMsgId);
+    setStreamingStatus(
+      attachments.length > 0
+        ? 'Đang phân tích ảnh & tài liệu đính kèm...'
+        : 'Đang truy xuất ChromaDB...',
+    );
+
+    typewriterTimerRef.current = window.setInterval(() => {
+      const target = targetTextRef.current;
+      const shown = displayedLenRef.current;
+
+      if (shown < target.length) {
+        const backlog = target.length - shown;
+        const charsPerTick = streamFinishedRef.current
+          ? Math.max(5, Math.min(18, Math.ceil(backlog / 16)))
+          : Math.max(4, Math.min(10, Math.ceil(backlog / 24)));
+        const nextLen = Math.min(target.length, shown + charsPerTick);
+        displayedLenRef.current = nextLen;
+        const partial = target.slice(0, nextLen);
+
+        onUpdateConversation((prev) => ({
+          ...prev,
+          updatedAt: new Date().toISOString(),
+          messages: prev.messages.map((m) =>
+            m.id === aiMsgId ? { ...m, content: partial } : m,
+          ),
+        }));
+      } else if (streamFinishedRef.current) {
+        stopTypewriter();
+        abortControllerRef.current = null;
+        setIsGenerating(false);
+        setStreamingMsgId(null);
+        setStreamingStatus('');
+      }
+    }, 16);
+
+    const callbacks = {
+      onStatus: (statusText: string) => {
+        setStreamingStatus(statusText);
+      },
+      onMeta: (meta: any) => {
+        onUpdateConversation((prev) => ({
+          ...prev,
+          updatedAt: new Date().toISOString(),
+          messages: prev.messages.map((m) => {
+            if (m.id === userMsgId && meta.attachments && meta.attachments.length > 0) {
+              return { ...m, attachments: meta.attachments };
+            }
+            if (m.id === aiMsgId) {
+              return {
+                ...m,
+                citations: meta.citations,
+                relatedImages: meta.relatedImages,
+                suggestedFollowUps: meta.suggestedFollowUps,
+                retrievalMeta: meta.retrievalMeta,
+              };
+            }
+            return m;
+          }),
+        }));
+      },
+      onDelta: (deltaText: string) => {
+        targetTextRef.current += deltaText;
+      },
+      onError: (errText: string) => {
+        targetTextRef.current += `\nLỗi xử lý: ${errText}`;
+      },
+    };
 
     try {
-      const historyPayload = messages.slice(-6).map((m) => ({
-        sender: m.sender,
-        content: m.content,
-      }));
-      const res = await ragApi.chatCompletion({
-        message: textToSend,
-        knowledgeScope,
-        conversationHistory: historyPayload,
-        topK: 5,
-      });
+      if (attachments.length > 0) {
+        const fd = new FormData();
+        fd.append('message', trimmed);
+        fd.append('knowledgeScope', conversation.knowledgeScope);
+        fd.append('persona', conversation.tutorStyle);
+        fd.append('topK', String(topK));
+        fd.append('conversationHistory', JSON.stringify(historyPayload));
 
-      const aiResponse: ChatMessage = {
-        id: `ai_${Date.now()}`,
-        sender: 'assistant',
-        content: res.answer,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        citations: res.citations,
-        suggestedFollowUps: res.suggestedFollowUps,
-      };
-      setMessages(prev => [...prev, aiResponse]);
-    } catch (err) {
-      const aiErr: ChatMessage = {
-        id: `err_${Date.now()}`,
-        sender: 'assistant',
-        content: `Không thể kết nối tới Backend RAG (http://localhost:8000). Vui lòng kiểm tra server FastAPI đang chạy.\n\nChi tiết: ${String(err)}`,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-      setMessages(prev => [...prev, aiErr]);
+        for (const att of attachments) {
+          if (!att.file) continue;
+          if (att.type === 'image') {
+            fd.append('images', att.file);
+          } else {
+            fd.append('files', att.file);
+          }
+        }
+        await ragApi.streamMultimodalChat(fd, callbacks, controller.signal);
+      } else {
+        await ragApi.streamChatCompletion(
+          {
+            message: trimmed,
+            knowledgeScope: conversation.knowledgeScope,
+            persona: conversation.tutorStyle,
+            conversationHistory: historyPayload,
+            topK,
+          },
+          callbacks,
+          controller.signal,
+        );
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        stopTypewriter();
+        if (!displayedLenRef.current) {
+          onUpdateConversation((prev) => ({
+            ...prev,
+            messages: prev.messages.map((m) =>
+              m.id === aiMsgId
+                ? { ...m, content: '*(Đã dừng tạo câu trả lời)*' }
+                : m,
+            ),
+          }));
+        }
+        abortControllerRef.current = null;
+        setIsGenerating(false);
+        setStreamingMsgId(null);
+        setStreamingStatus('');
+        return;
+      } else {
+        targetTextRef.current = `Không thể kết nối tới Backend RAG (\`/api/v1\`). Vui lòng kiểm tra server FastAPI đang chạy.\n\nChi tiết: \`${String(err)}\``;
+      }
     } finally {
-      setIsTyping(false);
+      streamFinishedRef.current = true;
     }
   };
 
-  const handleCopy = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
+  const handleRegenerate = () => {
+    const msgs = conversation.messages;
+    if (msgs.length < 2 || isGenerating) return;
+    const lastUser = [...msgs].reverse().find((m) => m.sender === 'user');
+    if (!lastUser) return;
+
+    onUpdateConversation((prev) => ({
+      ...prev,
+      messages: prev.messages.slice(0, -1),
+    }));
+    handleSendMessage(lastUser.content, []);
   };
 
+  const handleReaction = (msgId: string, reaction: 'like' | 'dislike') => {
+    onUpdateConversation((prev) => ({
+      ...prev,
+      messages: prev.messages.map((m) =>
+        m.id === msgId ? { ...m, reaction: m.reaction === reaction ? null : reaction } : m,
+      ),
+    }));
+  };
+
+  const handleChangeScope = (scope: string) => {
+    onUpdateConversation((prev) => ({ ...prev, knowledgeScope: scope }));
+  };
+
+  const handleChangeStyle = (style: TutorStyle) => {
+    onUpdateConversation((prev) => ({ ...prev, tutorStyle: style }));
+  };
+
+  const handleDragEnter = (e: React.DragEvent) => {
+    e.preventDefault();
+    dragCounterRef.current += 1;
+    if (e.dataTransfer.types.includes('Files')) setIsDragging(true);
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    dragCounterRef.current -= 1;
+    if (dragCounterRef.current <= 0) {
+      dragCounterRef.current = 0;
+      setIsDragging(false);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    dragCounterRef.current = 0;
+    setIsDragging(false);
+    const files = Array.from(e.dataTransfer.files || []);
+    if (files.length > 0) setDroppedFilesBatch({ id: Date.now(), files });
+  };
+
+  const visibleMessages = inChatSearch.trim()
+    ? conversation.messages.filter((m) =>
+        m.content.toLowerCase().includes(inChatSearch.trim().toLowerCase()),
+      )
+    : conversation.messages;
+
+  const lastAssistantId = [...visibleMessages]
+    .reverse()
+    .find((m) => m.sender === 'assistant')?.id;
+
   return (
-    <div className="page-wrapper" style={{ maxWidth: '920px', margin: '0 auto', gap: '20px' }}>
-      {/* Scope Filter Bar (Academic Slate Style) */}
-      <div 
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          padding: '12px 18px',
-          backgroundColor: '#ffffff',
-          borderRadius: 'var(--radius-md)',
-          border: '1px solid var(--border-subtle)',
-          boxShadow: 'var(--shadow-card)',
-          fontSize: '13px'
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <BookOpen size={16} color="var(--accent-indigo)" />
-          <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>Nguồn tra cứu:</span>
-          <select
-            value={knowledgeScope}
-            onChange={(e) => setKnowledgeScope(e.target.value)}
-            className="input-control"
-            style={{ width: 'auto', padding: '5px 12px', fontSize: '13px', height: '34px', borderColor: 'var(--border-medium)' }}
+    <div
+      className="chat-workspace"
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      {isDragging && (
+        <div className="drag-overlay">
+          <div
+            style={{
+              width: '52px',
+              height: '52px',
+              borderRadius: '14px',
+              backgroundColor: 'var(--accent-indigo)',
+              color: '#ffffff',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
           >
-            <option value="ALL">Toàn bộ {totalDocsCount} tài liệu & giáo trình</option>
-            <option value="VI_TEXTBOOKS">Sách & Giáo trình (Books & Textbooks)</option>
-            <option value="INTL_UNIVERSITIES">ĐH Quốc tế (Cornell, MIT, UCB, Maryland)</option>
-            <option value="PAPERS">Bài báo KH & Báo cáo kỹ thuật</option>
-            <option value="GUIDES">Hướng dẫn thực hành & Ghi chú</option>
-          </select>
-        </div>
-
-        <div className="badge badge-indigo">
-          <span>Kho tài liệu: <strong>{totalChunksCount.toLocaleString()} chunks</strong></span>
-        </div>
-      </div>
-
-      {/* Messages Stream */}
-      <div 
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '24px',
-          minHeight: '440px',
-          maxHeight: '620px',
-          overflowY: 'auto',
-          paddingRight: '6px'
-        }}
-      >
-        {messages.map((msg) => {
-          const isUser = msg.sender === 'user';
-          return (
-            <div 
-              key={msg.id}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: isUser ? 'flex-end' : 'flex-start',
-                gap: '6px'
-              }}
-            >
-              {/* Sender label & time */}
-              <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                {isUser ? 'Bạn' : 'Hệ thống tra cứu'} • {msg.timestamp}
-              </div>
-
-              {/* Message Box */}
-              <div 
-                style={{
-                  maxWidth: isUser ? '80%' : '100%',
-                  backgroundColor: isUser ? 'var(--accent-indigo-subtle)' : '#ffffff',
-                  border: isUser ? '1px solid var(--accent-indigo-border)' : '1px solid var(--border-subtle)',
-                  borderRadius: 'var(--radius-lg)',
-                  padding: '18px 22px',
-                  color: isUser ? 'var(--accent-indigo-text)' : 'var(--text-primary)',
-                  fontSize: '14.5px',
-                  lineHeight: '1.75',
-                  boxShadow: 'var(--shadow-card)'
-                }}
-              >
-                <FormattedMessageText content={msg.content} />
-
-                {/* Academic Footnotes / Citations (Perplexity Style with Emerald) */}
-                {msg.citations && msg.citations.length > 0 && (
-                  <div style={{ marginTop: '18px', paddingTop: '14px', borderTop: '1px solid var(--border-subtle)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: 'var(--accent-emerald-text)', marginBottom: '10px' }}>
-                      <BookmarkCheck size={14} color="var(--accent-emerald)" />
-                      <span>NGUỒN THAM CHIẾU ĐỐI SOÁT TỪ GIÁO TRÌNH:</span>
-                    </div>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      {msg.citations.map((cite, cIdx) => (
-                        <div
-                          key={cite.id}
-                          onClick={() => setActiveCitation(cite)}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            padding: '10px 14px',
-                            borderRadius: '8px',
-                            backgroundColor: '#ffffff',
-                            border: '1px solid var(--accent-emerald-border)',
-                            cursor: 'pointer',
-                            fontSize: '13px',
-                            transition: 'all 0.15s ease'
-                          }}
-                          onMouseEnter={(e) => {
-                            e.currentTarget.style.backgroundColor = 'var(--accent-emerald-subtle)';
-                            e.currentTarget.style.borderColor = 'var(--accent-emerald)';
-                          }}
-                          onMouseLeave={(e) => {
-                            e.currentTarget.style.backgroundColor = '#ffffff';
-                            e.currentTarget.style.borderColor = 'var(--accent-emerald-border)';
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                            <span style={{ color: 'var(--accent-emerald)', fontWeight: 700, fontSize: '13px' }}>
-                              [{cIdx + 1}]
-                            </span>
-                            <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
-                              {cite.documentTitle}
-                            </span>
-                            <span style={{ color: 'var(--text-muted)' }}>
-                              — Trang {cite.pageNumber}
-                            </span>
-                          </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <span className="badge badge-emerald" style={{ fontSize: '11.5px', padding: '2px 8px' }}>
-                              {(cite.similarityScore * 100).toFixed(1)}% khớp
-                            </span>
-                            <ExternalLink size={13} color="var(--accent-emerald)" />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Follow-up Question Chips */}
-              {msg.suggestedFollowUps && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '4px' }}>
-                  {msg.suggestedFollowUps.map((q, qIdx) => (
-                    <button
-                      key={qIdx}
-                      onClick={() => handleSend(q)}
-                      style={{
-                        fontSize: '12.5px',
-                        padding: '6px 14px',
-                        borderRadius: '8px',
-                        backgroundColor: '#ffffff',
-                        border: '1px solid var(--border-medium)',
-                        color: 'var(--text-secondary)',
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease',
-                        boxShadow: '0 1px 2px rgba(15, 23, 42, 0.03)',
-                        fontFamily: 'var(--font-sans)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px'
-                      }}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.borderColor = 'var(--accent-indigo)';
-                        e.currentTarget.style.color = 'var(--accent-indigo)';
-                        e.currentTarget.style.backgroundColor = 'var(--accent-indigo-subtle)';
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.borderColor = 'var(--border-medium)';
-                        e.currentTarget.style.color = 'var(--text-secondary)';
-                        e.currentTarget.style.backgroundColor = '#ffffff';
-                      }}
-                    >
-                      <Sparkles size={12} color="var(--accent-indigo)" />
-                      <span>{q}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
-
-        {isTyping && (
-          <div style={{ fontSize: '13px', color: 'var(--accent-indigo)', display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 0', fontWeight: 500 }}>
-            <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: 'var(--accent-indigo)', display: 'inline-block' }} />
-            <span>Đang tra cứu và trích xuất tài liệu đối soát...</span>
+            <Upload size={24} />
           </div>
-        )}
-      </div>
+          <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)' }}>
+            Thả ảnh hoặc tài liệu vào đây
+          </div>
+          <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+            Hỗ trợ PNG, JPG, WebP, PDF, DOCX, TXT, MD, Python, Notebook
+          </div>
+        </div>
+      )}
 
-      {/* Input Form Bar (Crisp Academic Style) */}
-      <div 
-        style={{
-          display: 'flex',
-          gap: '10px',
-          alignItems: 'center',
-          backgroundColor: '#ffffff',
-          borderRadius: 'var(--radius-lg)',
-          padding: '8px 14px',
-          border: '1px solid var(--border-medium)',
-          boxShadow: 'var(--shadow-card)'
-        }}
-      >
-        <input
-          type="text"
-          placeholder="Đặt câu hỏi về môn Trí Tuệ Nhân Tạo (vd: Giải thuật tìm kiếm A*)..."
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-          className="input-control"
-          style={{ border: 'none', backgroundColor: 'transparent', height: '42px', fontSize: '14px', boxShadow: 'none' }}
-        />
-        <button
-          onClick={() => handleSend()}
-          disabled={!input.trim()}
-          className="btn btn-primary"
-          style={{ height: '40px', padding: '0 20px', borderRadius: '8px' }}
-        >
-          <Send size={15} />
-          <span>Gửi câu hỏi</span>
-        </button>
-      </div>
-
-      {/* Citation Detail Modal Drawer */}
-      {activeCitation && (
+      {/* Search bar (only shown when triggered from Topbar or Ctrl+F) */}
+      {showSearchBar && (
         <div
           style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(15, 23, 42, 0.4)',
-            backdropFilter: 'blur(3px)',
+            padding: '8px 24px',
+            borderBottom: '1px solid var(--border-subtle)',
+            backgroundColor: 'var(--bg-surface)',
             display: 'flex',
-            alignItems: 'center',
             justifyContent: 'center',
-            zIndex: 100,
-            padding: '20px'
           }}
-          onClick={() => setActiveCitation(null)}
         >
           <div
             style={{
-              width: '620px',
-              maxWidth: '100%',
-              backgroundColor: '#ffffff',
-              borderRadius: 'var(--radius-lg)',
-              border: '1px solid var(--border-subtle)',
-              boxShadow: 'var(--shadow-dropdown)',
-              padding: '28px',
               display: 'flex',
-              flexDirection: 'column',
-              gap: '18px'
+              alignItems: 'center',
+              gap: '8px',
+              padding: '5px 12px',
+              borderRadius: '9px',
+              border: '1px solid var(--border-medium)',
+              backgroundColor: 'var(--bg-elevated)',
+              width: '100%',
+              maxWidth: '460px',
             }}
-            onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div 
+            <Search size={14} color="var(--text-muted)" />
+            <input
+              value={inChatSearch}
+              onChange={(e) => setInChatSearch(e.target.value)}
+              placeholder="Tìm từ khóa trong đoạn chat..."
+              autoFocus
+              style={{
+                border: 'none',
+                outline: 'none',
+                background: 'transparent',
+                color: 'var(--text-primary)',
+                fontSize: '13px',
+                flex: 1,
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setInChatSearch('');
+                onCloseSearchBar();
+              }}
+              style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
+            >
+              <X size={14} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Scrollable Chat Messages or Clean Empty State */}
+      <div className="chat-scroll-area">
+        <div className="chat-container-inner">
+          {visibleMessages.length === 0 ? (
+            <div
+              style={{
+                padding: '44px 12px 16px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                textAlign: 'center',
+                gap: '14px',
+              }}
+            >
+              <div
+                style={{
+                  width: '48px',
+                  height: '48px',
+                  borderRadius: '14px',
+                  background: 'linear-gradient(135deg, #4f46e5, #059669)',
+                  color: '#ffffff',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  boxShadow: '0 8px 20px rgba(79, 70, 229, 0.24)',
+                }}
+              >
+                <Sparkles size={23} />
+              </div>
+
+              <div>
+                <h1
                   style={{
-                    width: '32px',
-                    height: '32px',
-                    borderRadius: '8px',
-                    backgroundColor: 'var(--accent-emerald-subtle)',
-                    border: '1px solid var(--accent-emerald-border)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: 'var(--accent-emerald)'
+                    fontSize: '22px',
+                    fontWeight: 700,
+                    color: 'var(--text-primary)',
+                    letterSpacing: '-0.02em',
                   }}
                 >
-                  <FileText size={16} />
-                </div>
+                  Bạn muốn tìm hiểu gì về AI hôm nay?
+                </h1>
+                <p
+                  style={{
+                    fontSize: '13.5px',
+                    color: 'var(--text-muted)',
+                    maxWidth: '520px',
+                    margin: '6px auto 0',
+                  }}
+                >
+                  Đối soát trực tiếp trên {totalDocsCount} tài liệu học thuật · Hỗ trợ ảnh, PDF, DOCX & mã nguồn
+                </p>
+              </div>
+
+              <div
+                style={{
+                  width: '100%',
+                  maxWidth: '680px',
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
+                  gap: '10px',
+                  marginTop: '10px',
+                  textAlign: 'left',
+                }}
+              >
+                {STARTER_PROMPTS.map((item, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    className="card"
+                    onClick={() => handleSendMessage(item.query, [])}
+                    style={{
+                      padding: '13px 15px',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '3px',
+                    }}
+                  >
+                    <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                      {item.title}
+                    </div>
+                    <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                      {item.desc}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            visibleMessages.map((msg) => (
+              <ChatMessageItem
+                key={msg.id}
+                message={msg}
+                isLastAssistant={msg.id === lastAssistantId}
+                isStreaming={msg.id === streamingMsgId}
+                streamingStatus={msg.id === streamingMsgId ? streamingStatus : ''}
+                onViewImage={(url, name, subtitle) => setLightbox({ url, name, subtitle })}
+                onViewDocument={(att) => setViewingDoc(att)}
+                onSelectFollowUp={(q) => handleSendMessage(q, [])}
+                onRegenerate={handleRegenerate}
+                onReaction={handleReaction}
+                onOpenCitation={(c) => setActiveCitation(c)}
+              />
+            ))
+          )}
+
+          <div ref={bottomAnchorRef} />
+        </div>
+      </div>
+
+      {/* Multimodal Chat Input */}
+      <ChatInput
+        onSendMessage={handleSendMessage}
+        onViewImage={(url, name) => setLightbox({ url, name })}
+        onViewDocument={(att) => setViewingDoc(att)}
+        isGenerating={isGenerating}
+        onStopGenerating={() => {
+          streamFinishedRef.current = true;
+          stopTypewriter();
+          abortControllerRef.current?.abort();
+          setIsGenerating(false);
+          setStreamingMsgId(null);
+          setStreamingStatus('');
+        }}
+        externalText={externalText}
+        droppedFilesBatch={droppedFilesBatch}
+        knowledgeScope={conversation.knowledgeScope}
+        onChangeKnowledgeScope={handleChangeScope}
+        tutorStyle={conversation.tutorStyle}
+        onChangeTutorStyle={handleChangeStyle}
+        totalDocsCount={totalDocsCount}
+      />
+
+      <ImageLightbox
+        imageUrl={lightbox?.url || null}
+        imageName={lightbox?.name}
+        subtitle={lightbox?.subtitle}
+        onClose={() => setLightbox(null)}
+      />
+
+      <DocumentViewerModal attachment={viewingDoc} onClose={() => setViewingDoc(null)} />
+
+      {activeCitation && (
+        <div className="modal-backdrop" onClick={() => setActiveCitation(null)}>
+          <div
+            className="card"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '620px',
+              maxHeight: '80vh',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '12px',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <BookmarkCheck size={17} color="var(--accent-emerald)" />
                 <div>
-                  <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                  <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-primary)' }}>
                     {activeCitation.documentTitle}
-                  </h3>
-                  <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
-                    <span className="badge badge-emerald">
-                      Trang {activeCitation.pageNumber}
-                    </span>
-                    <span className="badge badge-indigo">
-                      Mã chunk: {activeCitation.chunkId}
-                    </span>
-                    <span className="badge badge-blue">
-                      {(activeCitation.similarityScore * 100).toFixed(1)}% tương đồng
-                    </span>
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                    Trang {activeCitation.pageNumber} • <code>{activeCitation.chunkId}</code> •{' '}
+                    <strong>{(activeCitation.similarityScore * 100).toFixed(1)}%</strong>
                   </div>
                 </div>
               </div>
               <button
-                onClick={() => setActiveCitation(null)}
+                type="button"
                 className="btn btn-ghost"
-                style={{ padding: '6px', borderRadius: '4px' }}
+                onClick={() => setActiveCitation(null)}
+                style={{ padding: '4px' }}
               >
-                <X size={16} />
+                <X size={17} />
               </button>
             </div>
 
-            {/* Snippet Content */}
             <div
               style={{
-                backgroundColor: 'var(--bg-page)',
-                padding: '18px 20px',
-                borderRadius: 'var(--radius-md)',
+                padding: '14px',
+                borderRadius: '10px',
                 border: '1px solid var(--border-subtle)',
-                fontSize: '14px',
-                lineHeight: 1.7,
+                backgroundColor: 'var(--bg-elevated)',
+                fontSize: '13.5px',
+                lineHeight: 1.68,
                 color: 'var(--text-primary)',
-                fontStyle: 'normal',
-                borderLeft: '4px solid var(--accent-emerald)'
+                overflowY: 'auto',
+                whiteSpace: 'pre-wrap',
               }}
             >
+              <FileText size={14} style={{ marginRight: '6px', verticalAlign: 'middle', color: 'var(--accent-indigo)' }} />
               {activeCitation.snippet}
-            </div>
-
-            {/* Actions */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                Đoạn trích được trích xuất trực tiếp qua pipeline bóc tách văn bản MinerU.
-              </span>
-              <button
-                onClick={() => handleCopy(activeCitation.id, activeCitation.snippet)}
-                className="btn btn-secondary"
-                style={{ fontSize: '12.5px' }}
-              >
-                {copiedId === activeCitation.id ? (
-                  <>
-                    <Check size={13} color="var(--accent-emerald)" />
-                    <span>Đã sao chép</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy size={13} />
-                    <span>Sao chép đoạn trích</span>
-                  </>
-                )}
-              </button>
             </div>
           </div>
         </div>
