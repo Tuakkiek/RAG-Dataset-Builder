@@ -1,5 +1,7 @@
 // Typed API client connecting Frontend to FastAPI + ChromaDB Backend
 
+import type { ChatAttachment, Citation, RelatedImage } from '../types';
+
 const API_BASE = '/api/v1';
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
@@ -22,20 +24,89 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 export interface ChatCompletionsResponse {
   requestId: string;
   answer: string;
-  citations: Array<{
-    id: string;
-    chunkId: string;
-    documentTitle: string;
-    pageNumber: number;
-    snippet: string;
-    similarityScore: number;
-  }>;
+  citations: Citation[];
+  relatedImages?: RelatedImage[];
+  attachments?: ChatAttachment[];
   suggestedFollowUps: string[];
   retrievalMeta?: {
     mode: string;
     executionTimeMs: number;
     chromaTextCount: number;
+    chromaImageCount?: number;
+    visionUsed?: boolean;
+    filesCount?: number;
+    imagesCount?: number;
   };
+}
+
+export interface StreamCallbacks {
+  onStatus?: (text: string) => void;
+  onMeta?: (meta: Omit<ChatCompletionsResponse, 'answer'>) => void;
+  onDelta?: (deltaText: string) => void;
+  onError?: (message: string) => void;
+  onDone?: () => void;
+}
+
+async function consumeSseResponse(res: Response, callbacks: StreamCallbacks): Promise<void> {
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`API ${res.status}: ${text}`);
+  }
+  const reader = res.body?.getReader();
+  if (!reader) {
+    throw new Error('Trình duyệt không hỗ trợ ReadableStream.');
+  }
+
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+
+  const dispatchBlock = (block: string) => {
+    const lines = block.split(/\r?\n/);
+    let eventName = 'message';
+    const dataLines: string[] = [];
+    for (const line of lines) {
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trimStart());
+      }
+    }
+    if (dataLines.length === 0) return;
+    const rawData = dataLines.join('\n');
+    try {
+      const parsed = JSON.parse(rawData);
+      if (eventName === 'status') {
+        callbacks.onStatus?.(String(parsed.text || ''));
+      } else if (eventName === 'meta') {
+        callbacks.onMeta?.(parsed);
+      } else if (eventName === 'delta') {
+        if (parsed.text) callbacks.onDelta?.(String(parsed.text));
+      } else if (eventName === 'error') {
+        callbacks.onError?.(String(parsed.message || 'Lỗi streaming'));
+      } else if (eventName === 'done') {
+        callbacks.onDone?.();
+      }
+    } catch {
+      // Ignore malformed keepalive frames
+    }
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (value) {
+      buffer += decoder.decode(value, { stream: !done });
+      const blocks = buffer.split(/\r?\n\r?\n/);
+      buffer = blocks.pop() || '';
+      for (const block of blocks) {
+        if (block.trim()) dispatchBlock(block);
+      }
+    }
+    if (done) {
+      buffer += decoder.decode();
+      if (buffer.trim()) dispatchBlock(buffer);
+      break;
+    }
+  }
 }
 
 export const ragApi = {
@@ -52,6 +123,7 @@ export const ragApi = {
   chatCompletion: (payload: {
     message: string;
     knowledgeScope: string;
+    persona?: string;
     conversationHistory?: Array<{ sender: string; content: string }>;
     topK?: number;
   }) =>
@@ -59,6 +131,54 @@ export const ragApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  multimodalChat: async (formData: FormData): Promise<ChatCompletionsResponse> => {
+    const res = await fetch(`${API_BASE}/portal/multimodal-chat`, {
+      method: 'POST',
+      credentials: 'include',
+      body: formData,
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(`API ${res.status}: ${text}`);
+    }
+    return res.json() as Promise<ChatCompletionsResponse>;
+  },
+
+  streamChatCompletion: async (
+    payload: {
+      message: string;
+      knowledgeScope: string;
+      persona?: string;
+      conversationHistory?: Array<{ sender: string; content: string }>;
+      topK?: number;
+    },
+    callbacks: StreamCallbacks,
+    signal?: AbortSignal,
+  ): Promise<void> => {
+    const res = await fetch(`${API_BASE}/chat/completions/stream`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal,
+    });
+    await consumeSseResponse(res, callbacks);
+  },
+
+  streamMultimodalChat: async (
+    formData: FormData,
+    callbacks: StreamCallbacks,
+    signal?: AbortSignal,
+  ): Promise<void> => {
+    const res = await fetch(`${API_BASE}/portal/multimodal-chat/stream`, {
+      method: 'POST',
+      credentials: 'include',
+      body: formData,
+      signal,
+    });
+    await consumeSseResponse(res, callbacks);
+  },
 
   retrievalSearch: (payload: {
     query: string;
