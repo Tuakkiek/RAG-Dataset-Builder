@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from ..config import UPLOAD_DIR
 from ..database import get_conn, utc_now_iso
+from ..multimodal import analyze_image_with_vision, build_multimodal_retrieval_query
 from ..rag_engine import rag_engine
 from .auth import api_error, require_current_user
 
@@ -364,8 +365,15 @@ async def chat_multimodal(
         )
         att_id = att_cur.lastrowid
 
-    retrieval = rag_engine.retrieve(message, top_k=5, use_parent_context=True)
-    answer = await rag_engine.synthesize_answer(message, retrieval["results"])
+    analyzed = await analyze_image_with_vision(raw_bytes, Path(image.filename or "upload" + ext).name, message)
+    retrieval_query = build_multimodal_retrieval_query(message, [], [analyzed])
+    retrieval = rag_engine.retrieve(retrieval_query, top_k=5, use_parent_context=True)
+    answer = await rag_engine.synthesize_answer(
+        message,
+        retrieval["results"],
+        extra_context=analyzed.get("visionSummary", ""),
+        inline_images=[{"mimeType": analyzed["mimeType"], "base64Data": analyzed["base64Data"]}],
+    )
     sources = [
         {
             "document_name": item["documentTitle"],

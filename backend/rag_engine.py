@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import math
 import os
@@ -9,7 +10,7 @@ import re
 import time
 from collections import Counter, defaultdict
 from pathlib import Path
-from typing import Any
+from typing import Any, AsyncIterator
 
 import chromadb
 import httpx
@@ -541,18 +542,136 @@ class RAGEngine:
             "results": items,
         }
 
-    async def synthesize_answer(
+    def retrieve_images(
+        self,
+        query: str,
+        text_items: list[dict[str, Any]] | None = None,
+        top_k: int = 4,
+        allowed_categories: set[str] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Retrieve relevant academic figures/diagrams from retrieved chunks and rag_image_semantic_qwen3."""
+        found: list[dict[str, Any]] = []
+        seen_paths: set[str] = set()
+
+        def _append_image(
+            rel_path: str,
+            doc_title: str,
+            page: int,
+            caption: str = "",
+            chunk_id: str = "",
+            section_path: str = "",
+            score: float = 0.85,
+        ) -> None:
+            clean_rel = (rel_path or "").replace("\\", "/").lstrip("/")
+            if not clean_rel or clean_rel in seen_paths:
+                return
+            full_path = MINERU_DIR / clean_rel
+            if not full_path.exists() or not full_path.is_file():
+                return
+            seen_paths.add(clean_rel)
+            found.append(
+                {
+                    "url": f"/api/v1/mineru-files/{clean_rel}",
+                    "documentTitle": doc_title,
+                    "pageNumber": int(page or 1),
+                    "caption": caption,
+                    "chunkId": chunk_id,
+                    "sectionPath": section_path,
+                    "similarityScore": round(float(score), 4),
+                }
+            )
+
+        # 1. Collect figures embedded inside top retrieved text chunks (guaranteed grounded to text citations)
+        top_chunk_ids: list[str] = []
+        for item in text_items or []:
+            cid = item.get("chunkId") or ""
+            if cid:
+                top_chunk_ids.append(cid)
+            src_path = (item.get("sourcePath") or "").replace("\\", "/")
+            doc_dir = str(Path(src_path).parent).replace("\\", "/") if src_path else ""
+            if doc_dir == ".":
+                doc_dir = ""
+            sec_str = " > ".join(item.get("sectionPath") or [])
+            for img_ref in item.get("imageRefs") or []:
+                rel = f"{doc_dir}/{img_ref.lstrip('/')}" if doc_dir else img_ref.lstrip("/")
+                _append_image(
+                    rel_path=rel,
+                    doc_title=item.get("documentTitle") or "",
+                    page=int(item.get("pageNumber") or 1),
+                    chunk_id=cid,
+                    section_path=sec_str,
+                    score=float(item.get("similarityScore") or 0.82),
+                )
+                if len(found) >= top_k:
+                    return found
+
+        # 2. Query ChromaDB image collection if Qwen3 encoder is available, or match top_chunk_ids metadata
+        if self.image_collection is not None and self.get_chroma_image_count() > 0:
+            try:
+                if top_chunk_ids and len(found) < top_k:
+                    got = self.image_collection.get(
+                        where={"chunk_id": {"$in": top_chunk_ids[:8]}},
+                        include=["metadatas"],
+                    )
+                    for md in got.get("metadatas") or []:
+                        if not md:
+                            continue
+                        _append_image(
+                            rel_path=str(md.get("image_rel_path") or ""),
+                            doc_title=str(md.get("document_title") or ""),
+                            page=int(md.get("page") or 1),
+                            caption=str(md.get("caption") or ""),
+                            chunk_id=str(md.get("chunk_id") or ""),
+                            section_path=str(md.get("section_path") or ""),
+                            score=0.84,
+                        )
+                        if len(found) >= top_k:
+                            return found
+
+                q_vec = self.encode_query_qwen3(query)
+                if q_vec is not None and len(found) < top_k:
+                    where_clause: dict[str, Any] | None = None
+                    if allowed_categories:
+                        cats = sorted(allowed_categories)
+                        where_clause = {"category": cats[0]} if len(cats) == 1 else {"category": {"$in": cats}}
+                    res = self.image_collection.query(
+                        query_embeddings=[q_vec],
+                        n_results=max(top_k * 2, 6),
+                        where=where_clause,
+                        include=["metadatas", "distances"],
+                    )
+                    mds = (res.get("metadatas") or [[]])[0]
+                    dists = (res.get("distances") or [[]])[0]
+                    for md, dist in zip(mds, dists):
+                        if not md:
+                            continue
+                        sim = max(0.0, min(1.0, 1.0 - float(dist)))
+                        if sim < 0.35:
+                            continue
+                        _append_image(
+                            rel_path=str(md.get("image_rel_path") or ""),
+                            doc_title=str(md.get("document_title") or ""),
+                            page=int(md.get("page") or 1),
+                            caption=str(md.get("caption") or ""),
+                            chunk_id=str(md.get("chunk_id") or ""),
+                            section_path=str(md.get("section_path") or ""),
+                            score=sim,
+                        )
+                        if len(found) >= top_k:
+                            break
+            except Exception:
+                pass
+
+        return found[:top_k]
+
+    def _build_synthesis_prompts(
         self,
         query: str,
         retrieved_items: list[dict[str, Any]],
         conversation_history: list[dict[str, Any]] | None = None,
-    ) -> str:
-        if not retrieved_items:
-            return (
-                "Tôi không tìm thấy đoạn tài liệu phù hợp trong kho tri thức AI để trả lời câu hỏi này. "
-                "Vui lòng thử diễn đạt lại câu hỏi hoặc mở rộng phạm vi tra cứu sang **Toàn bộ tài liệu**."
-            )
-
+        extra_context: str = "",
+        persona: str = "academic",
+    ) -> tuple[str, str]:
         context_blocks = []
         for idx, item in enumerate(retrieved_items[:4], start=1):
             sec = " > ".join(item.get("sectionPath") or [])
@@ -563,16 +682,245 @@ class RAGEngine:
             )
         context_text = "\n\n---\n\n".join(context_blocks)
 
-        system_prompt = (
-            "Bạn là Trợ lý Tri thức AI học thuật. Hãy trả lời câu hỏi dựa CHỈ trên ngữ cảnh được cung cấp từ kho giáo trình/sách AI. "
-            "Trình bày rõ ràng bằng Markdown, bảo toàn công thức toán LaTeX ($...$ hoặc $$...$$), và trích dẫn nguồn dạng [1], [2]. "
-            "Nếu ngữ cảnh không đủ để khẳng định, hãy nói rõ giới hạn thông tin thay vì suy diễn."
+        history_lines: list[str] = []
+        for turn in (conversation_history or [])[-6:]:
+            role = "Người dùng" if turn.get("sender") == "user" or turn.get("role") == "user" else "Trợ lý"
+            txt = str(turn.get("content") or "").strip()[:500]
+            if txt:
+                history_lines.append(f"- {role}: {txt}")
+        history_block = "\n".join(history_lines)
+
+        if persona == "socratic":
+            role_instruction = (
+                "Bạn là Trợ giảng AI theo phương pháp gợi mở Socratic (giống AI Coding Tutor). "
+                "Hãy phân tích vấn đề rõ ràng, giải thích bản chất cốt lõi kèm trích dẫn giáo trình [1], [2], "
+                "chỉ ra lỗi/điểm mấu chốt nếu người dùng gửi ảnh hoặc file code/bài tập, "
+                "và đặt 1-2 câu hỏi gợi mở cuối bài để người học tự tư duy bước tiếp theo."
+            )
+        else:
+            role_instruction = (
+                "Bạn là Trợ lý Tri thức AI học thuật đa phương thức. Hãy trả lời chính xác dựa trên ngữ cảnh từ kho giáo trình/sách AI "
+                "và dữ liệu đa phương thức (ảnh/file) người dùng đính kèm (nếu có). "
+                "Trình bày rõ ràng bằng Markdown, bảo toàn công thức toán LaTeX ($...$ hoặc $$...$$), code block đúng ngôn ngữ, "
+                "và trích dẫn nguồn giáo trình dạng [1], [2]. Nếu ngữ cảnh chưa đủ để khẳng định, hãy nói rõ giới hạn thay vì bịa đặt."
+            )
+
+        user_prompt_sections = []
+        if history_block:
+            user_prompt_sections.append(f"Lịch sử hội thoại gần đây:\n{history_block}")
+        user_prompt_sections.append(f"Câu hỏi người dùng: {query or '(Phân tích nội dung ảnh / tài liệu đính kèm)'}")
+        if extra_context.strip():
+            user_prompt_sections.append(f"Nội dung từ file / ảnh người dùng đính kèm:\n{extra_context.strip()}")
+        if context_text:
+            user_prompt_sections.append(f"Ngữ cảnh truy xuất từ kho giáo trình RAG:\n{context_text}")
+        return role_instruction, "\n\n".join(user_prompt_sections)
+
+    def _build_gemini_parts(
+        self,
+        role_instruction: str,
+        full_user_prompt: str,
+        inline_images: list[dict[str, str]] | None = None,
+    ) -> list[dict[str, Any]]:
+        parts: list[dict[str, Any]] = [{"text": f"{role_instruction}\n\n{full_user_prompt}"}]
+        for img in (inline_images or [])[:4]:
+            if img.get("base64Data") and img.get("mimeType"):
+                parts.append(
+                    {
+                        "inline_data": {
+                            "mime_type": img["mimeType"],
+                            "data": img["base64Data"],
+                        }
+                    }
+                )
+        return parts
+
+    async def stream_synthesize_answer(
+        self,
+        query: str,
+        retrieved_items: list[dict[str, Any]],
+        conversation_history: list[dict[str, Any]] | None = None,
+        extra_context: str = "",
+        inline_images: list[dict[str, str]] | None = None,
+        persona: str = "academic",
+    ) -> AsyncIterator[str]:
+        """Yield text chunks incrementally from Gemini/OpenAI/Ollama or smooth fallback."""
+        has_multimodal_user_input = bool(extra_context.strip() or inline_images)
+        if not retrieved_items and not has_multimodal_user_input:
+            yield (
+                "Tôi không tìm thấy đoạn tài liệu phù hợp trong kho tri thức AI để trả lời câu hỏi này. "
+                "Vui lòng thử diễn đạt lại câu hỏi hoặc mở rộng phạm vi tra cứu sang **Toàn bộ tài liệu**."
+            )
+            return
+
+        role_instruction, full_user_prompt = self._build_synthesis_prompts(
+            query=query,
+            retrieved_items=retrieved_items,
+            conversation_history=conversation_history,
+            extra_context=extra_context,
+            persona=persona,
+        )
+
+        # 1. OpenAI-compatible SSE stream
+        if OPENAI_API_KEY and not inline_images:
+            emitted = False
+            try:
+                async with httpx.AsyncClient(timeout=60.0) as client:
+                    async with client.stream(
+                        "POST",
+                        f"{OPENAI_BASE_URL.rstrip('/')}/chat/completions",
+                        headers={"Authorization": f"Bearer {OPENAI_API_KEY}"},
+                        json={
+                            "model": OPENAI_MODEL,
+                            "temperature": 0.2,
+                            "stream": True,
+                            "messages": [
+                                {"role": "system", "content": role_instruction},
+                                {"role": "user", "content": full_user_prompt},
+                            ],
+                        },
+                    ) as resp:
+                        if resp.status_code == 200:
+                            async for line in resp.aiter_lines():
+                                if not line.startswith("data:"):
+                                    continue
+                                data_str = line[5:].strip()
+                                if data_str == "[DONE]":
+                                    break
+                                try:
+                                    chunk = json.loads(data_str)
+                                    delta = (chunk.get("choices") or [{}])[0].get("delta", {}).get("content")
+                                    if delta:
+                                        emitted = True
+                                        yield delta
+                                except Exception:
+                                    continue
+                if emitted:
+                    return
+            except Exception:
+                if emitted:
+                    return
+
+        # 2. Gemini REST SSE stream (text + inline images)
+        if GEMINI_API_KEY:
+            emitted = False
+            try:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:streamGenerateContent?alt=sse&key={GEMINI_API_KEY}"
+                parts = self._build_gemini_parts(role_instruction, full_user_prompt, inline_images)
+                async with httpx.AsyncClient(timeout=60.0) as client:
+                    async with client.stream(
+                        "POST",
+                        url,
+                        json={"contents": [{"role": "user", "parts": parts}]},
+                    ) as resp:
+                        if resp.status_code == 200:
+                            async for line in resp.aiter_lines():
+                                if not line.startswith("data:"):
+                                    continue
+                                data_str = line[5:].strip()
+                                if not data_str or data_str == "[DONE]":
+                                    continue
+                                try:
+                                    chunk = json.loads(data_str)
+                                    cands = chunk.get("candidates") or []
+                                    if not cands:
+                                        continue
+                                    cand_parts = cands[0].get("content", {}).get("parts") or []
+                                    for p in cand_parts:
+                                        txt = p.get("text")
+                                        if txt:
+                                            emitted = True
+                                            yield txt
+                                except Exception:
+                                    continue
+                if emitted:
+                    return
+            except Exception:
+                if emitted:
+                    return
+
+        # 3. Ollama streaming
+        if OLLAMA_BASE_URL:
+            emitted = False
+            try:
+                async with httpx.AsyncClient(timeout=60.0) as client:
+                    async with client.stream(
+                        "POST",
+                        f"{OLLAMA_BASE_URL.rstrip('/')}/api/chat",
+                        json={
+                            "model": OLLAMA_MODEL,
+                            "stream": True,
+                            "messages": [
+                                {"role": "system", "content": role_instruction},
+                                {"role": "user", "content": full_user_prompt},
+                            ],
+                        },
+                    ) as resp:
+                        if resp.status_code == 200:
+                            async for line in resp.aiter_lines():
+                                if not line.strip():
+                                    continue
+                                try:
+                                    chunk = json.loads(line)
+                                    txt = chunk.get("message", {}).get("content")
+                                    if txt:
+                                        emitted = True
+                                        yield txt
+                                except Exception:
+                                    continue
+                if emitted:
+                    return
+            except Exception:
+                if emitted:
+                    return
+
+        # 4. Fallback: compute non-streaming extractive answer and stream cleanly in small chunks
+        fallback_text = await self.synthesize_answer(
+            query=query,
+            retrieved_items=retrieved_items,
+            conversation_history=conversation_history,
+            extra_context=extra_context,
+            inline_images=inline_images,
+            persona=persona,
+        )
+        words = re.findall(r"\S+\s*", fallback_text)
+        buf = ""
+        for idx, w in enumerate(words, start=1):
+            buf += w
+            if idx % 3 == 0:
+                yield buf
+                buf = ""
+                await asyncio.sleep(0.015)
+        if buf:
+            yield buf
+
+    async def synthesize_answer(
+        self,
+        query: str,
+        retrieved_items: list[dict[str, Any]],
+        conversation_history: list[dict[str, Any]] | None = None,
+        extra_context: str = "",
+        inline_images: list[dict[str, str]] | None = None,
+        persona: str = "academic",
+    ) -> str:
+        has_multimodal_user_input = bool(extra_context.strip() or inline_images)
+        if not retrieved_items and not has_multimodal_user_input:
+            return (
+                "Tôi không tìm thấy đoạn tài liệu phù hợp trong kho tri thức AI để trả lời câu hỏi này. "
+                "Vui lòng thử diễn đạt lại câu hỏi hoặc mở rộng phạm vi tra cứu sang **Toàn bộ tài liệu**."
+            )
+
+        role_instruction, full_user_prompt = self._build_synthesis_prompts(
+            query=query,
+            retrieved_items=retrieved_items,
+            conversation_history=conversation_history,
+            extra_context=extra_context,
+            persona=persona,
         )
 
         # 1. Try OpenAI-compatible API if configured
-        if OPENAI_API_KEY:
+        if OPENAI_API_KEY and not inline_images:
             try:
-                async with httpx.AsyncClient(timeout=30.0) as client:
+                async with httpx.AsyncClient(timeout=35.0) as client:
                     resp = await client.post(
                         f"{OPENAI_BASE_URL.rstrip('/')}/chat/completions",
                         headers={"Authorization": f"Bearer {OPENAI_API_KEY}"},
@@ -580,8 +928,8 @@ class RAGEngine:
                             "model": OPENAI_MODEL,
                             "temperature": 0.2,
                             "messages": [
-                                {"role": "system", "content": system_prompt},
-                                {"role": "user", "content": f"Câu hỏi: {query}\n\nNgữ cảnh truy xuất:\n{context_text}"},
+                                {"role": "system", "content": role_instruction},
+                                {"role": "user", "content": full_user_prompt},
                             ],
                         },
                     )
@@ -591,22 +939,19 @@ class RAGEngine:
             except Exception:
                 pass
 
-        # 2. Try Gemini REST API if configured
+        # 2. Try Gemini REST API if configured (natively multimodal: text + inline images!)
         if GEMINI_API_KEY:
             try:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
-                async with httpx.AsyncClient(timeout=30.0) as client:
+                parts = self._build_gemini_parts(role_instruction, full_user_prompt, inline_images)
+                async with httpx.AsyncClient(timeout=45.0) as client:
                     resp = await client.post(
                         url,
                         json={
                             "contents": [
                                 {
                                     "role": "user",
-                                    "parts": [
-                                        {
-                                            "text": f"{system_prompt}\n\nCâu hỏi: {query}\n\nNgữ cảnh truy xuất:\n{context_text}"
-                                        }
-                                    ],
+                                    "parts": parts,
                                 }
                             ]
                         },
@@ -615,7 +960,10 @@ class RAGEngine:
                         data = resp.json()
                         cands = data.get("candidates") or []
                         if cands:
-                            return cands[0]["content"]["parts"][0]["text"]
+                            cand_parts = cands[0].get("content", {}).get("parts") or []
+                            txt = "\n".join(p.get("text", "") for p in cand_parts if p.get("text")).strip()
+                            if txt:
+                                return txt
             except Exception:
                 pass
 
@@ -629,8 +977,8 @@ class RAGEngine:
                             "model": OLLAMA_MODEL,
                             "stream": False,
                             "messages": [
-                                {"role": "system", "content": system_prompt},
-                                {"role": "user", "content": f"Câu hỏi: {query}\n\nNgữ cảnh truy xuất:\n{context_text}"},
+                                {"role": "system", "content": role_instruction},
+                                {"role": "user", "content": full_user_prompt},
                             ],
                         },
                     )
@@ -638,6 +986,12 @@ class RAGEngine:
                         return resp.json()["message"]["content"]
             except Exception:
                 pass
+
+        if not retrieved_items and extra_context.strip():
+            return (
+                "Mình đã tiếp nhận nội dung đính kèm của bạn nhưng hiện không kết nối được LLM để tổng hợp sâu.\n\n"
+                f"**Bản trích xuất nhanh:**\n{extra_context.strip()[:1500]}"
+            )
 
         # 4. Smart Extractive Academic Synthesis (when no LLM key is set)
         def _clean_text(raw: str) -> str:

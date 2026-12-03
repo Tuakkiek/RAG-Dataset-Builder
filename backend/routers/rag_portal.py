@@ -3,17 +3,24 @@
 from __future__ import annotations
 
 import json
+import secrets
 import sys
 import time
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from ..config import CHUNK_STATS_PATH, CHUNKS_PATH, MINERU_DIR, PARENTS_PATH, RAW_DIR, ROOT_DIR
-from ..rag_engine import rag_engine
+from ..config import CHUNK_STATS_PATH, CHUNKS_PATH, MINERU_DIR, PARENTS_PATH, RAW_DIR, ROOT_DIR, UPLOAD_DIR
+from ..multimodal import (
+    MultimodalError,
+    analyze_image_with_vision,
+    build_multimodal_retrieval_query,
+    extract_uploaded_file,
+)
+from ..rag_engine import rag_engine, scope_to_categories
 
 router = APIRouter(tags=["rag-portal"])
 
@@ -25,6 +32,7 @@ if str(ROOT_DIR) not in sys.path:
 class PortalChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=4000)
     knowledgeScope: str = Field(default="ALL")
+    persona: str = Field(default="academic")
     conversationHistory: list[dict[str, Any]] = Field(default_factory=list)
     topK: int = Field(default=5, ge=1, le=15)
 
@@ -50,8 +58,113 @@ class ChunkingPreviewRequest(BaseModel):
     preserveTables: bool = Field(default=True)
 
 
+def _sse_event(event_name: str, data: dict[str, Any]) -> str:
+    return f"event: {event_name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+def _format_citations(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": f"cite_{idx}",
+            "chunkId": item["chunkId"],
+            "documentTitle": item["documentTitle"],
+            "pageNumber": item["pageNumber"],
+            "snippet": item["content"],
+            "similarityScore": item["similarityScore"],
+        }
+        for idx, item in enumerate(items, start=1)
+    ]
+
+
+async def _prepare_multimodal_inputs(
+    file_blobs: list[tuple[str, bytes]],
+    image_blobs: list[tuple[str, bytes]],
+    prompt_text: str,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], str, list[dict[str, str]]]:
+    processed_files: list[dict[str, Any]] = []
+    processed_images: list[dict[str, Any]] = []
+    attachments_meta: list[dict[str, Any]] = []
+
+    for fname, raw in file_blobs[:6]:
+        extracted = extract_uploaded_file(raw, fname or "document.txt")
+        processed_files.append(extracted)
+        attachments_meta.append(
+            {
+                "id": f"file_{secrets.token_hex(4)}",
+                "type": "document",
+                "name": extracted["filename"],
+                "language": extracted["language"],
+                "sizeBytes": extracted["sizeBytes"],
+                "pageCount": extracted["pageCount"],
+                "preview": extracted["preview"],
+                "extractedText": extracted["extractedText"][:8000],
+            }
+        )
+
+    portal_upload_dir = UPLOAD_DIR / "portal_multimodal"
+    portal_upload_dir.mkdir(parents=True, exist_ok=True)
+
+    for fname, raw in image_blobs[:5]:
+        analyzed = await analyze_image_with_vision(raw, fname or "image.png", prompt_text)
+        processed_images.append(analyzed)
+
+        ext = Path(analyzed["filename"]).suffix.lower() or ".png"
+        saved_name = f"{secrets.token_hex(8)}{ext}"
+        (portal_upload_dir / saved_name).write_bytes(raw)
+        attachments_meta.append(
+            {
+                "id": f"img_{secrets.token_hex(4)}",
+                "type": "image",
+                "name": analyzed["filename"],
+                "mimeType": analyzed["mimeType"],
+                "sizeBytes": analyzed["sizeBytes"],
+                "width": analyzed["width"],
+                "height": analyzed["height"],
+                "url": f"/api/v1/uploads/portal_multimodal/{saved_name}",
+                "ocrSummary": analyzed["visionSummary"],
+                "visionUsed": analyzed["visionUsed"],
+            }
+        )
+
+    extra_blocks: list[str] = []
+    for pf in processed_files:
+        extra_blocks.append(
+            f"### Tài liệu/Mã nguồn: {pf['filename']} ({pf['language']}, {pf['pageCount']} trang)\n"
+            f"{pf['extractedText'][:6000]}"
+        )
+    for idx, pi in enumerate(processed_images, start=1):
+        extra_blocks.append(
+            f"### Ảnh đính kèm #{idx}: {pi['filename']} ({pi['width']}x{pi['height']})\n"
+            f"{pi['visionSummary']}"
+        )
+    extra_context = "\n\n".join(extra_blocks)
+    inline_images = [
+        {"mimeType": pi["mimeType"], "base64Data": pi["base64Data"]}
+        for pi in processed_images
+    ]
+    return processed_files, processed_images, attachments_meta, extra_context, inline_images
+
+
+def _build_follow_ups(query: str) -> list[str]:
+    follow_ups: list[str] = []
+    q_words = set(query.lower().split())
+    for g in rag_engine.gold_items:
+        gq = g.get("question", "")
+        if gq and gq.lower() != query.lower():
+            if len(q_words & set(gq.lower().split())) >= 2:
+                follow_ups.append(gq)
+        if len(follow_ups) >= 3:
+            break
+    if not follow_ups:
+        follow_ups = [
+            "So sánh ưu nhược điểm và điều kiện áp dụng của phương pháp này",
+            "Có ví dụ minh họa hoặc công thức toán học nào đi kèm không?",
+        ]
+    return follow_ups
+
+
 # ---------------------------------------------------------------------------
-# 1. END-USER PORTAL APIS (Chat, Topics, Quiz, Playground)
+# 1. END-USER PORTAL APIS (Chat, Multimodal Chat, Topics, Quiz, Playground)
 # ---------------------------------------------------------------------------
 @router.post("/chat/completions")
 async def portal_chat_completions(payload: PortalChatRequest, request: Request) -> dict[str, Any]:
@@ -61,6 +174,7 @@ async def portal_chat_completions(payload: PortalChatRequest, request: Request) 
             "requestId": getattr(request.state, "request_id", "req_portal"),
             "answer": greeting_reply,
             "citations": [],
+            "relatedImages": [],
             "suggestedFollowUps": [
                 "Thuật toán A* hoạt động như thế nào và điều kiện tối ưu?",
                 "Quy trình thuật toán Contrastive Divergence (CD) huấn luyện RBM?",
@@ -80,7 +194,18 @@ async def portal_chat_completions(payload: PortalChatRequest, request: Request) 
         use_parent_context=True,
     )
     items = retrieval["results"]
-    answer = await rag_engine.synthesize_answer(payload.message, items, payload.conversationHistory)
+    related_images = rag_engine.retrieve_images(
+        query=payload.message,
+        text_items=items,
+        top_k=3,
+        allowed_categories=scope_to_categories(payload.knowledgeScope),
+    )
+    answer = await rag_engine.synthesize_answer(
+        payload.message,
+        items,
+        payload.conversationHistory,
+        persona=payload.persona,
+    )
 
     citations = [
         {
@@ -94,33 +219,423 @@ async def portal_chat_completions(payload: PortalChatRequest, request: Request) 
         for idx, item in enumerate(items, start=1)
     ]
 
-    # Suggest relevant follow-up questions from matching gold questions or related headings
-    follow_ups: list[str] = []
-    q_words = set(payload.message.lower().split())
-    for g in rag_engine.gold_items:
-        gq = g.get("question", "")
-        if gq and gq.lower() != payload.message.lower():
-            if len(q_words & set(gq.lower().split())) >= 2:
-                follow_ups.append(gq)
-        if len(follow_ups) >= 3:
-            break
-    if not follow_ups:
-        follow_ups = [
-            "So sánh ưu nhược điểm và điều kiện áp dụng của phương pháp này",
-            "Có ví dụ minh họa hoặc công thức toán học nào đi kèm không?",
-        ]
-
     return {
         "requestId": getattr(request.state, "request_id", "req_portal"),
         "answer": answer,
         "citations": citations,
-        "suggestedFollowUps": follow_ups,
+        "relatedImages": related_images,
+        "suggestedFollowUps": _build_follow_ups(payload.message),
         "retrievalMeta": {
             "mode": retrieval["mode"],
             "executionTimeMs": retrieval["executionTimeMs"],
             "chromaTextCount": retrieval["chromaTextCount"],
+            "chromaImageCount": rag_engine.get_chroma_image_count(),
         },
     }
+
+
+@router.post("/portal/multimodal-chat")
+async def portal_multimodal_chat(
+    request: Request,
+    message: str = Form(default=""),
+    knowledgeScope: str = Form(default="ALL"),
+    persona: str = Form(default="academic"),
+    topK: int = Form(default=5),
+    conversationHistory: str = Form(default="[]"),
+    files: list[UploadFile] = File(default=[]),
+    images: list[UploadFile] = File(default=[]),
+) -> dict[str, Any]:
+    """Multimodal RAG chat endpoint accepting text prompt + documents/code + images."""
+    prompt_text = (message or "").strip()
+    valid_files = [f for f in files if f and f.filename]
+    valid_images = [img for img in images if img and img.filename]
+
+    if not prompt_text and not valid_files and not valid_images:
+        raise HTTPException(
+            status_code=422,
+            detail="Vui lòng nhập câu hỏi hoặc đính kèm ít nhất 1 ảnh / tài liệu.",
+        )
+
+    try:
+        history_list = json.loads(conversationHistory or "[]")
+        if not isinstance(history_list, list):
+            history_list = []
+    except Exception:
+        history_list = []
+
+    top_k_clamped = max(1, min(15, int(topK or 5)))
+
+    # Shortcut conversational greeting only when there are NO attachments
+    if prompt_text and not valid_files and not valid_images:
+        greeting_reply = rag_engine.detect_conversational_reply(prompt_text)
+        if greeting_reply:
+            return {
+                "requestId": getattr(request.state, "request_id", "req_mm"),
+                "answer": greeting_reply,
+                "citations": [],
+                "relatedImages": [],
+                "attachments": [],
+                "suggestedFollowUps": [
+                    "Thuật toán A* hoạt động như thế nào và điều kiện tối ưu?",
+                    "Quy trình thuật toán Contrastive Divergence (CD) huấn luyện RBM?",
+                    "How is Information or Entropy defined in decision tree learning?",
+                ],
+                "retrievalMeta": {
+                    "mode": "conversational_greeting",
+                    "executionTimeMs": 1,
+                    "chromaTextCount": rag_engine.get_chroma_text_count(),
+                    "visionUsed": False,
+                },
+            }
+
+    processed_files: list[dict[str, Any]] = []
+    processed_images: list[dict[str, Any]] = []
+    attachments_meta: list[dict[str, Any]] = []
+
+    for f in valid_files[:6]:
+        raw = await f.read()
+        try:
+            extracted = extract_uploaded_file(raw, f.filename or "document.txt")
+        except MultimodalError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        processed_files.append(extracted)
+        attachments_meta.append(
+            {
+                "id": f"file_{secrets.token_hex(4)}",
+                "type": "document",
+                "name": extracted["filename"],
+                "language": extracted["language"],
+                "sizeBytes": extracted["sizeBytes"],
+                "pageCount": extracted["pageCount"],
+                "preview": extracted["preview"],
+                "extractedText": extracted["extractedText"][:8000],
+            }
+        )
+
+    portal_upload_dir = UPLOAD_DIR / "portal_multimodal"
+    portal_upload_dir.mkdir(parents=True, exist_ok=True)
+
+    for img in valid_images[:5]:
+        raw = await img.read()
+        try:
+            analyzed = await analyze_image_with_vision(raw, img.filename or "image.png", prompt_text)
+        except MultimodalError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        processed_images.append(analyzed)
+
+        ext = Path(analyzed["filename"]).suffix.lower() or ".png"
+        saved_name = f"{secrets.token_hex(8)}{ext}"
+        (portal_upload_dir / saved_name).write_bytes(raw)
+        attachments_meta.append(
+            {
+                "id": f"img_{secrets.token_hex(4)}",
+                "type": "image",
+                "name": analyzed["filename"],
+                "mimeType": analyzed["mimeType"],
+                "sizeBytes": analyzed["sizeBytes"],
+                "width": analyzed["width"],
+                "height": analyzed["height"],
+                "url": f"/api/v1/uploads/portal_multimodal/{saved_name}",
+                "ocrSummary": analyzed["visionSummary"],
+                "visionUsed": analyzed["visionUsed"],
+            }
+        )
+
+    retrieval_query = build_multimodal_retrieval_query(prompt_text, processed_files, processed_images)
+    retrieval = rag_engine.retrieve(
+        query=retrieval_query,
+        top_k=top_k_clamped,
+        knowledge_scope=knowledgeScope,
+        use_parent_context=True,
+    )
+    items = retrieval["results"]
+    related_images = rag_engine.retrieve_images(
+        query=retrieval_query,
+        text_items=items,
+        top_k=3,
+        allowed_categories=scope_to_categories(knowledgeScope),
+    )
+
+    extra_blocks: list[str] = []
+    for pf in processed_files:
+        extra_blocks.append(
+            f"### Tài liệu/Mã nguồn: {pf['filename']} ({pf['language']}, {pf['pageCount']} trang)\n"
+            f"{pf['extractedText'][:6000]}"
+        )
+    for idx, pi in enumerate(processed_images, start=1):
+        extra_blocks.append(
+            f"### Ảnh đính kèm #{idx}: {pi['filename']} ({pi['width']}x{pi['height']})\n"
+            f"{pi['visionSummary']}"
+        )
+    extra_context = "\n\n".join(extra_blocks)
+
+    inline_images = [
+        {"mimeType": pi["mimeType"], "base64Data": pi["base64Data"]}
+        for pi in processed_images
+    ]
+
+    answer = await rag_engine.synthesize_answer(
+        query=prompt_text or "Phân tích và giải thích nội dung tài liệu/hình ảnh đính kèm, đối chiếu với giáo trình AI.",
+        retrieved_items=items,
+        conversation_history=history_list,
+        extra_context=extra_context,
+        inline_images=inline_images,
+        persona=persona,
+    )
+
+    citations = _format_citations(items)
+
+    return {
+        "requestId": getattr(request.state, "request_id", "req_mm"),
+        "answer": answer,
+        "citations": citations,
+        "relatedImages": related_images,
+        "attachments": attachments_meta,
+        "suggestedFollowUps": _build_follow_ups(retrieval_query),
+        "retrievalMeta": {
+            "mode": retrieval["mode"],
+            "executionTimeMs": retrieval["executionTimeMs"],
+            "chromaTextCount": retrieval["chromaTextCount"],
+            "chromaImageCount": rag_engine.get_chroma_image_count(),
+            "filesCount": len(processed_files),
+            "imagesCount": len(processed_images),
+            "visionUsed": any(pi["visionUsed"] for pi in processed_images),
+        },
+    }
+
+
+@router.post("/chat/completions/stream")
+async def portal_chat_completions_stream(payload: PortalChatRequest, request: Request) -> StreamingResponse:
+    """SSE streaming endpoint for real-time token generation in text chat."""
+    req_id = getattr(request.state, "request_id", "req_stream")
+
+    async def event_gen():
+        greeting_reply = rag_engine.detect_conversational_reply(payload.message)
+        if greeting_reply:
+            yield _sse_event(
+                "meta",
+                {
+                    "requestId": req_id,
+                    "citations": [],
+                    "relatedImages": [],
+                    "suggestedFollowUps": [
+                        "Thuật toán A* hoạt động như thế nào và điều kiện tối ưu?",
+                        "Quy trình thuật toán Contrastive Divergence (CD) huấn luyện RBM?",
+                        "How is Information or Entropy defined in decision tree learning?",
+                    ],
+                    "retrievalMeta": {
+                        "mode": "conversational_greeting",
+                        "executionTimeMs": 1,
+                        "chromaTextCount": rag_engine.get_chroma_text_count(),
+                    },
+                },
+            )
+            yield _sse_event("delta", {"text": greeting_reply})
+            yield _sse_event("done", {})
+            return
+
+        yield _sse_event("status", {"text": "Đang truy xuất ChromaDB & ngữ cảnh giáo trình..."})
+        retrieval = rag_engine.retrieve(
+            query=payload.message,
+            top_k=payload.topK,
+            knowledge_scope=payload.knowledgeScope,
+            use_parent_context=True,
+        )
+        items = retrieval["results"]
+        related_images = rag_engine.retrieve_images(
+            query=payload.message,
+            text_items=items,
+            top_k=3,
+            allowed_categories=scope_to_categories(payload.knowledgeScope),
+        )
+        citations = _format_citations(items)
+
+        yield _sse_event(
+            "meta",
+            {
+                "requestId": req_id,
+                "citations": citations,
+                "relatedImages": related_images,
+                "suggestedFollowUps": _build_follow_ups(payload.message),
+                "retrievalMeta": {
+                    "mode": retrieval["mode"],
+                    "executionTimeMs": retrieval["executionTimeMs"],
+                    "chromaTextCount": retrieval["chromaTextCount"],
+                    "chromaImageCount": rag_engine.get_chroma_image_count(),
+                },
+            },
+        )
+
+        async for token_chunk in rag_engine.stream_synthesize_answer(
+            query=payload.message,
+            retrieved_items=items,
+            conversation_history=payload.conversationHistory,
+            persona=payload.persona,
+        ):
+            yield _sse_event("delta", {"text": token_chunk})
+
+        yield _sse_event("done", {})
+
+    return StreamingResponse(
+        event_gen(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.post("/portal/multimodal-chat/stream")
+async def portal_multimodal_chat_stream(
+    request: Request,
+    message: str = Form(default=""),
+    knowledgeScope: str = Form(default="ALL"),
+    persona: str = Form(default="academic"),
+    topK: int = Form(default=5),
+    conversationHistory: str = Form(default="[]"),
+    files: list[UploadFile] = File(default=[]),
+    images: list[UploadFile] = File(default=[]),
+) -> StreamingResponse:
+    """SSE streaming multimodal endpoint: reads uploads eagerly then streams Vision + RAG tokens."""
+    prompt_text = (message or "").strip()
+    file_blobs: list[tuple[str, bytes]] = []
+    image_blobs: list[tuple[str, bytes]] = []
+
+    for f in files:
+        if f and f.filename:
+            file_blobs.append((f.filename, await f.read()))
+    for img in images:
+        if img and img.filename:
+            image_blobs.append((img.filename, await img.read()))
+
+    if not prompt_text and not file_blobs and not image_blobs:
+        raise HTTPException(
+            status_code=422,
+            detail="Vui lòng nhập câu hỏi hoặc đính kèm ít nhất 1 ảnh / tài liệu.",
+        )
+
+    try:
+        history_list = json.loads(conversationHistory or "[]")
+        if not isinstance(history_list, list):
+            history_list = []
+    except Exception:
+        history_list = []
+
+    top_k_clamped = max(1, min(15, int(topK or 5)))
+    req_id = getattr(request.state, "request_id", "req_mm_stream")
+
+    async def event_gen():
+        if prompt_text and not file_blobs and not image_blobs:
+            greeting_reply = rag_engine.detect_conversational_reply(prompt_text)
+            if greeting_reply:
+                yield _sse_event(
+                    "meta",
+                    {
+                        "requestId": req_id,
+                        "citations": [],
+                        "relatedImages": [],
+                        "attachments": [],
+                        "suggestedFollowUps": [
+                            "Thuật toán A* hoạt động như thế nào và điều kiện tối ưu?",
+                            "Quy trình thuật toán Contrastive Divergence (CD) huấn luyện RBM?",
+                        ],
+                        "retrievalMeta": {
+                            "mode": "conversational_greeting",
+                            "executionTimeMs": 1,
+                            "chromaTextCount": rag_engine.get_chroma_text_count(),
+                            "visionUsed": False,
+                        },
+                    },
+                )
+                yield _sse_event("delta", {"text": greeting_reply})
+                yield _sse_event("done", {})
+                return
+
+        if image_blobs or file_blobs:
+            yield _sse_event(
+                "status",
+                {
+                    "text": (
+                        "Đang đọc tài liệu & phân tích ảnh bằng Gemini Vision..."
+                        if image_blobs
+                        else "Đang trích xuất nội dung tài liệu đính kèm..."
+                    )
+                },
+            )
+
+        try:
+            (
+                processed_files,
+                processed_images,
+                attachments_meta,
+                extra_context,
+                inline_images,
+            ) = await _prepare_multimodal_inputs(file_blobs, image_blobs, prompt_text)
+        except MultimodalError as exc:
+            yield _sse_event("error", {"message": str(exc)})
+            yield _sse_event("done", {})
+            return
+
+        yield _sse_event("status", {"text": "Đang đối soát ChromaDB (82,604 chunks)..."})
+        retrieval_query = build_multimodal_retrieval_query(prompt_text, processed_files, processed_images)
+        retrieval = rag_engine.retrieve(
+            query=retrieval_query,
+            top_k=top_k_clamped,
+            knowledge_scope=knowledgeScope,
+            use_parent_context=True,
+        )
+        items = retrieval["results"]
+        related_images = rag_engine.retrieve_images(
+            query=retrieval_query,
+            text_items=items,
+            top_k=3,
+            allowed_categories=scope_to_categories(knowledgeScope),
+        )
+        citations = _format_citations(items)
+
+        yield _sse_event(
+            "meta",
+            {
+                "requestId": req_id,
+                "citations": citations,
+                "relatedImages": related_images,
+                "attachments": attachments_meta,
+                "suggestedFollowUps": _build_follow_ups(retrieval_query),
+                "retrievalMeta": {
+                    "mode": retrieval["mode"],
+                    "executionTimeMs": retrieval["executionTimeMs"],
+                    "chromaTextCount": retrieval["chromaTextCount"],
+                    "chromaImageCount": rag_engine.get_chroma_image_count(),
+                    "filesCount": len(processed_files),
+                    "imagesCount": len(processed_images),
+                    "visionUsed": any(pi["visionUsed"] for pi in processed_images),
+                },
+            },
+        )
+
+        async for token_chunk in rag_engine.stream_synthesize_answer(
+            query=prompt_text or "Phân tích và giải thích nội dung tài liệu/hình ảnh đính kèm, đối chiếu với giáo trình AI.",
+            retrieved_items=items,
+            conversation_history=history_list,
+            extra_context=extra_context,
+            inline_images=inline_images,
+            persona=persona,
+        ):
+            yield _sse_event("delta", {"text": token_chunk})
+
+        yield _sse_event("done", {})
+
+    return StreamingResponse(
+        event_gen(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @router.post("/retrieval/search")
