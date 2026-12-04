@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="vi">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Duyệt Gold V2</title>
+<style>
+:root{color-scheme:light;font-family:system-ui,sans-serif;color:#183148;background:#f2f5f9}
+*{box-sizing:border-box}body{margin:0}header{background:#132c46;color:white;padding:20px 26px;display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+header h1{font-size:23px;margin:0}header p{margin:6px 0 0;color:#c7d5e5;font-size:14px}.progress{margin-left:auto;font-size:22px;font-weight:700}
+.layout{display:grid;grid-template-columns:340px 1fr;max-width:1700px;margin:auto;gap:20px;padding:20px}
+aside{background:white;border:1px solid #d9e2ec;border-radius:12px;padding:16px;height:calc(100vh - 135px);position:sticky;top:16px;display:flex;flex-direction:column}
+main{min-width:0}.list{overflow:auto;flex:1;margin-top:12px}.item{display:block;text-align:left;width:100%;margin:5px 0;padding:12px;background:white;border:1px solid #dce4ee;border-radius:8px;color:#203d59}
+.item.active{background:#eaf3ff;border-color:#3578bf}.item small{display:block;color:#536c82;margin-top:4px}.priority{color:#99601b;font-weight:700}
+.card{background:white;padding:22px;border:1px solid #d9e2ec;border-radius:12px;margin-bottom:16px}.card h2{margin:0 0 14px;font-size:20px}
+.card h3{font-size:16px;margin:18px 0 8px}pre,.text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;margin:6px 0;font:inherit}
+.quote{border-left:4px solid #5790b9;background:#f2f7fc;padding:14px}
+label{display:block;margin:12px 0;line-height:1.5}input:not([type=checkbox]),textarea,select{font:inherit;padding:10px;border:1px solid #bacbda;border-radius:6px;width:100%;color:#17344e;background:white}
+input[type=checkbox]{width:18px;height:18px;vertical-align:middle;margin-right:8px}textarea{min-height:100px;resize:vertical}
+button{font:inherit;cursor:pointer;border:1px solid #aabed2;border-radius:7px;padding:10px 16px;background:#f5f8fc;color:#163653}
+button.primary{background:#1e638e;color:white;border-color:#1e638e}button.warn{background:#fff6df;color:#755013}button:disabled{opacity:.5;cursor:wait}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.muted{color:#597185;font-size:14px}.badge{display:inline-block;padding:4px 9px;border-radius:5px;background:#eef2f7;margin:0 5px 5px 0;font-size:13px}
+.notice{background:#fff8e5;border:1px solid #ead6a1;padding:14px;border-radius:8px;line-height:1.5}
+.message{padding:14px;border-radius:7px;background:#e9f5ed;color:#205c37;white-space:pre-wrap;margin:12px 0}.message.error{background:#fbecec;color:#8b2525}
+details{margin:12px 0}summary{cursor:pointer;font-weight:600}.evidence-editor{padding:14px;border:1px solid #d3dfeb;border-radius:8px;margin-bottom:12px}
+a{color:#1e638e}.footer{margin-bottom:45px}
+@media(max-width:900px){.layout{grid-template-columns:1fr}aside{position:static;height:400px}.progress{margin-left:0}.card{padding:16px}header{padding:16px}}
+</style></head>
+<body>
+<header><div><h1>Rà soát Gold Evaluation V2</h1><p>Lưu quyết định của bạn · Không chạy embedding, evaluation hoặc phát hành tự động</p></div><div class="progress" id="progress">Đang tải…</div></header>
+<div class="layout"><aside>
+<label>Người duyệt thực tế<input id="reviewer" autocomplete="name" placeholder="Nhập họ tên của bạn"></label>
+<input id="search" placeholder="Tìm ID hoặc nội dung câu hỏi">
+<label>Lọc danh sách<select id="filter"><option value="all">Tất cả · 24 câu ưu tiên trước</option><option value="pending">Chưa hoàn tất</option><option value="priority">24 câu trong Review Queue</option><option value="approved">Đã xác nhận từng câu</option></select></label>
+<div class="list" id="list"></div><p class="muted"><a href="/table" target="_blank" rel="noopener">Mở bảng đầy đủ 150 câu</a></p>
+</aside><main>
+<div class="notice">Đọc câu hỏi, đáp án, variant và nguồn trước khi xác nhận. Candidate tương đương không tự trở thành Gold. Nếu cần quote bổ sung, dùng phần sửa evidence; nếu gặp evidence thay thế hoặc lỗi nội dung, lưu “Cần sửa”.</div>
+<div id="message" role="status"></div><div id="content"></div>
+<div class="card footer"><h2>Phê duyệt Gold sau khi hoàn tất từng câu</h2>
+<p>Chỉ sử dụng sau khi đủ 150/150 câu đã được kiểm tra và xác nhận. Bước này ghi phê duyệt của bạn; không phát hành release và không chạy thực nghiệm.</p>
+<label><input id="final-confirm" type="checkbox">Tôi đã hoàn tất rà soát độc lập và muốn phê duyệt Gold V2 bằng tên người duyệt đã nhập.</label>
+<button id="finalize">Ghi phê duyệt cuối cùng của tôi</button><p class="muted" id="approval"></p>
+</div></main></div>
+<script>
+const token="REVIEW_CSRF_TOKEN";let session=null,current=null,editors=[];
+const $=id=>document.getElementById(id);
+function node(tag,text,cls){let e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
+function message(text,error=false){$("message").className="message"+(error?" error":"");$("message").textContent=text}
+async function api(path,body){let options=body?{method:"POST",headers:{"Content-Type":"application/json","X-Review-Token":token},body:JSON.stringify(body)}:{};
+ let response=await fetch(path,options),result=await response.json();if(!response.ok){let error=result.error||"Không thể lưu";
+ const messages=[["Every reviewed question must be approved","Chưa đủ các câu được xác nhận. Hãy hoàn tất từng câu trước khi phê duyệt cuối."],
+ ["A named human approval is required","Vẫn còn câu chưa duyệt. Hãy kiểm tra tiến độ và xác nhận từng câu."],
+ ["Required supplementary chunks","Chunk bổ sung bắt buộc cần được thêm quote và trang đúng trước khi duyệt."],
+ ["Equivalent alternatives","Candidate có thể tương đương cần được giải quyết bằng annotation/contract trước khi duyệt."],
+ ["Annotation decisions require","Hãy nhập lý do cho các quyết định candidate và source label."],
+ ["Question/answer/variant/evidence/source/pages","Hãy đánh dấu cả hai mục kiểm tra nội dung và nguồn sau khi đọc."],
+ ["Alternative evidence groups","Hãy xác nhận chính sách hợp ký tự nguồn; nhóm thay thế cần contract riêng."]];
+ for(let [key,value] of messages)if(error.includes(key))error=value;throw Error(error)}return result}
+function decisionLabel(value){return {pending:"Chưa duyệt",approved:"Đã xác nhận",needs_revision:"Cần sửa"}[value]||value}
+function renderList(){let query=$("search").value.toLowerCase(),filter=$("filter").value;$("list").replaceChildren();
+ for(let item of session.items){if(query&&!((item.question_id+" "+item.question).toLowerCase().includes(query)))continue;
+  if(filter==="pending"&&item.decision==="approved"||filter==="approved"&&item.decision!=="approved"||filter==="priority"&&!item.priority)continue;
+  let button=node("button",undefined,"item"+(current&&current.question.id===item.question_id?" active":""));
+  button.append(node("strong",item.question_id));if(item.priority)button.append(node("span","  Ưu tiên","priority"));
+  button.append(node("small",decisionLabel(item.decision)+" · "+item.language.toUpperCase()+" · "+item.split));
+  button.append(node("small",item.question.slice(0,115)));button.onclick=()=>load(item.question_id);$("list").append(button)}
+ $("progress").textContent=session.approved+" / "+session.total+" câu đã xác nhận";
+ $("finalize").disabled=session.approved!==session.total;
+ $("approval").textContent="Phê duyệt cuối: "+session.approval}
+async function refresh(){session=await api("/api/session");renderList()}
+function field(parent,title,text,cls="text"){parent.append(node("h3",title),node("div",text,cls))}
+function selectLabel(parent,title,key,values,value){let label=node("label",title),select=node("select");select.dataset.key=key;
+ for(let [id,name] of values){let option=node("option",name);option.value=id;if((value||"")===id)option.selected=true;select.append(option)}
+ label.append(select);parent.append(label);return select}
+async function load(qid){try{current=await api("/api/question?id="+encodeURIComponent(qid));render();renderList()}catch(error){message(error.message,true)}}
+function render(){let q=current.question,d=current.dossier,r=current.review,root=$("content");root.replaceChildren();
+ let card=node("section",undefined,"card");card.append(node("h2",q.id+" · "+decisionLabel(r.decision)));
+ for(let label of [q.language.toUpperCase(),q.category_name||q.category,q.split,d.priority?"Review Queue":"Rà soát đầy đủ"])card.append(node("span",label,"badge"));
+ field(card,"Câu hỏi",q.question);field(card,"Đáp án",q.answer);field(card,"Variant",q.query_variants[0]);root.append(card);
+ card=node("section",undefined,"card");card.append(node("h2","Evidence và tài liệu nguồn"));
+ q.evidence.forEach((e,i)=>{field(card,"Evidence "+(i+1),e.quote,"text quote");
+  field(card,"Nguồn / trang",e.doc_id+"\n"+e.source_path+"\nTrang PDF: "+e.pages.join(", ")+"\nChunk: "+e.chunk_id+"\nParent: "+e.parent_id);
+  let links=node("div",undefined,"actions");if(current.media[i].pdf){let a=node("a","Mở PDF tại trang "+e.pages[0]);a.href=current.media[i].pdf+"#page="+e.pages[0];a.target="_blank";a.rel="noopener";links.append(a)}
+  let a=node("a","Xem Structured Content");a.href=current.media[i].structured;a.target="_blank";a.rel="noopener";links.append(a);card.append(links)});
+ field(card,"Relevant Chunk IDs nguồn",q.relevant_chunk_ids.join("\n"));field(card,"Candidate Equivalent IDs",q.candidate_equivalent_chunk_ids.join("\n")||"Không có");
+ for(let context of [...d.additional_source_contexts,...d.candidate_contexts]){let detail=node("details");detail.append(node("summary","Xem ngữ cảnh "+context.chunk_id));
+  detail.append(node("p",context.doc_id+" · trang "+(context.page_start+1)+"–"+(context.page_end+1),"muted"),node("div",context.text,"text quote"));card.append(detail)}
+ if(d.problems.length)field(card,"Vấn đề cần quyết định",d.problems.map(p=>p.code+": "+JSON.stringify(p.detail)).join("\n"));
+ root.append(card);
+ card=node("section",undefined,"card");card.append(node("h2","Quyết định của người duyệt"));
+ let label=node("label");let checkbox=node("input");checkbox.type="checkbox";checkbox.id="checked-content";checkbox.checked=r.question_answer_variant_checked;
+ label.append(checkbox,document.createTextNode("Tôi đã đọc và kiểm tra câu hỏi, đáp án và variant."));card.append(label);
+ label=node("label");checkbox=node("input");checkbox.type="checkbox";checkbox.id="checked-source";checkbox.checked=r.evidence_pages_source_checked;
+ label.append(checkbox,document.createTextNode("Tôi đã đối chiếu evidence, tài liệu nguồn và trang."));card.append(label);
+ let policy=selectLabel(card,"Chính sách evidence","policy",[["","Chưa xác nhận"],["source_character_union","Giữ hợp ký tự nguồn và công thức metric V1"]],r.evidence_policy);policy.id="policy";
+ for(let cid of d.additional_source_labels)selectLabel(card,"Nhãn nguồn bổ sung: "+cid,"additional:"+cid,
+  [["","Chưa quyết định"],["provenance_only_not_required","Chỉ truy vết, không phải evidence bắt buộc"],["required_needs_quote","Bắt buộc — cần thêm quote qua phần sửa evidence"],["alternative_pending","Thay thế tương đương — cần giải quyết contract"]],r.additional_source_label_decisions[cid]);
+ for(let cid of d.candidate_equivalent_chunk_ids)selectLabel(card,"Candidate: "+cid,"candidate:"+cid,
+  [["","Chưa quyết định"],["exclude_from_gold","Đã kiểm tra: không đưa vào Gold, ghi rõ lý do"],["equivalent_pending","Có thể tương đương — cần pooling/contract, chưa duyệt"]],r.candidate_decisions[cid]);
+ label=node("label","Nhận xét / lý do (bắt buộc khi có candidate hoặc nhãn bổ sung)");let notes=node("textarea");notes.id="notes";notes.value=r.notes;label.append(notes);card.append(label);
+ let actions=node("div",undefined,"actions");
+ for(let [intent,title,cls] of [["save_draft","Lưu nháp",""],["needs_revision","Cần sửa nhãn / nội dung","warn"],["approve_question","Xác nhận đã duyệt câu này","primary"]]){
+  let button=node("button",title,cls);button.onclick=()=>save(intent);actions.append(button)}card.append(actions);
+ let nav=node("button","Câu chưa duyệt tiếp theo");nav.onclick=nextPending;card.append(nav);root.append(card);
+ renderEditor(root,q)}
+function renderEditor(root,q){let detail=node("details",undefined,"card");detail.append(node("summary","Sửa evidence đã gán / thêm quote bắt buộc — không tự duyệt"));
+ detail.append(node("p","Chỉ thay đổi quote, nguồn trong các relevant IDs hiện có và metadata trang. Câu hỏi, đáp án, variant, split và candidate IDs được giữ nguyên. Candidate tương đương phải giải quyết bằng judgement, không thêm qua đây.","muted"));
+ let holder=node("div");detail.append(holder);editors=[];
+ function add(e={chunk_id:q.relevant_chunk_ids[0],quote:"",pages:[]}){let wrap=node("div",undefined,"evidence-editor");
+  let id=node("select");q.relevant_chunk_ids.forEach(cid=>{let option=node("option",cid);option.value=cid;option.selected=cid===e.chunk_id;id.append(option)});
+  let pages=node("input");pages.placeholder="Trang PDF 1-based, ví dụ 3,4";pages.value=e.pages.join(",");
+  let quoteBox=node("textarea");quoteBox.placeholder="Dán nguyên văn quote hỗ trợ";quoteBox.value=e.quote;
+  wrap.append(node("label","Chunk nguồn"),id,node("label","Trang evidence"),pages,node("label","Quote"),quoteBox);
+  let remove=node("button","Bỏ evidence này");let record={wrap,id,pages,quote:quoteBox};remove.onclick=()=>{editors=editors.filter(v=>v!==record);wrap.remove()};
+  wrap.append(remove);holder.append(wrap);editors.push(record)}
+ q.evidence.forEach(add);let addButton=node("button","Thêm evidence / quote bổ sung");addButton.onclick=()=>add();detail.append(addButton);
+ let reason=node("textarea");reason.id="edit-reason";reason.placeholder="Lý do sửa và đối chiếu nguồn";detail.append(node("label","Lý do sửa"),reason);
+ let button=node("button","Áp dụng sửa evidence và kiểm định lại");button.onclick=applyEdit;detail.append(button);root.append(detail)}
+function reviewer(){let value=$("reviewer").value.trim();if(!value)throw Error("Hãy nhập họ tên người duyệt thực tế.");localStorage.setItem("gold_v2_reviewer",value);return value}
+async function save(intent){try{let additional={},candidates={};document.querySelectorAll("select[data-key]").forEach(e=>{
+ let key=e.dataset.key;if(key.startsWith("additional:"))additional[key.slice(11)]=e.value||null;if(key.startsWith("candidate:"))candidates[key.slice(10)]=e.value||null});
+ if(intent==="approve_question"&&!confirm("Bạn xác nhận đã tự kiểm tra và muốn duyệt riêng câu "+current.question.id+"?"))return;
+ let result=await api("/api/review",{question_id:current.question.id,question_fingerprint:current.dossier.question_fingerprint,
+  reviewer:reviewer(),intent,explicit_confirmation:intent==="approve_question",question_answer_variant_checked:$("checked-content").checked,
+  evidence_pages_source_checked:$("checked-source").checked,evidence_policy:$("policy").value||null,
+  additional_source_label_decisions:additional,candidate_decisions:candidates,notes:$("notes").value});
+ message("Đã lưu: "+decisionLabel(result.status)+". Phê duyệt cuối vẫn là bước riêng.");await refresh();await load(current.question.id)
+ }catch(error){message(error.message,true)}}
+function nextPending(){let start=session.items.findIndex(v=>v.question_id===current.question.id);
+ let ordered=[...session.items.slice(start+1),...session.items.slice(0,start+1)];let next=ordered.find(v=>v.decision!=="approved");
+ if(next)load(next.question_id);else message("Đủ các câu đã xác nhận. Kiểm tra rồi thực hiện bước phê duyệt cuối nếu bạn đồng ý.")}
+async function applyEdit(){try{let who=reviewer(),reason=$("edit-reason").value.trim();if(!reason)throw Error("Nhập lý do sửa.");
+ let evidence=editors.map(e=>({chunk_id:e.id.value,quote:e.quote.value,pages:e.pages.value.split(/[,\s]+/).filter(Boolean).map(Number)}));
+ if(!confirm("Áp dụng thay đổi evidence của "+current.question.id+"? Hệ thống sẽ kiểm định lại 150 câu và đưa câu sửa về chưa duyệt."))return;
+ message("Đang đối chiếu nguồn và kiểm định lại 150 câu…");
+ await api("/api/annotation",{question_id:current.question.id,question_fingerprint:current.dossier.question_fingerprint,
+  reviewer:who,reason,evidence,explicit_confirmation:true});
+ message("Evidence đã cập nhật. Câu sửa cần được bạn kiểm tra và duyệt lại.");await refresh();await load(current.question.id)
+ }catch(error){message(error.message,true)}}
+$("finalize").onclick=async()=>{try{if(!$("final-confirm").checked)throw Error("Chỉ chọn xác nhận cuối sau khi bạn thực sự hoàn tất rà soát.");
+ if(!confirm("Ghi phê duyệt Gold V2 cuối cùng bằng tên của bạn? Không chạy phát hành hoặc thực nghiệm."))return;
+ await api("/api/finalize",{reviewer:reviewer(),explicit_confirmation:true});$("final-confirm").checked=false;
+ message("Đã ghi phê duyệt theo thao tác của bạn. Chạy lệnh check rồi release riêng khi sẵn sàng.");await refresh()
+ }catch(error){message(error.message,true)}};
+$("search").oninput=renderList;$("filter").onchange=renderList;$("reviewer").value=localStorage.getItem("gold_v2_reviewer")||"";
+refresh().then(()=>load(session.items[0].question_id)).catch(error=>message(error.message,true));
+</script></body></html>

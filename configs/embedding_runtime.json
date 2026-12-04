@@ -1,0 +1,40 @@
+{
+  "schema_version": "embedding_runtime_v1",
+  "embedding": {
+    "model": "Qwen/Qwen3-Embedding-0.6B",
+    "model_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+    "dimension": 1024,
+    "normalize": true,
+    "storage_dtype": "float32",
+    "inference_dtype": "float16",
+    "document_input_field": "text",
+    "document_prompt": "",
+    "query_prompt_name": "query",
+    "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:",
+    "pooling": "last_token",
+    "padding_side": "left",
+    "attention_backend": "sdpa",
+    "max_sequence_length": 32768,
+    "allow_truncation": false,
+    "seed": 42,
+    "tokenizer_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3"
+  },
+  "execution": {
+    "initial_batch_size": 16,
+    "minimum_batch_size": 1,
+    "shard_size": 2048,
+    "num_gpus": 2,
+    "auto_reduce_batch_size": true,
+    "max_runtime_minutes": 600,
+    "shutdown_buffer_minutes": 30,
+    "consistency_min_cosine": 0.9999,
+    "consistency_max_abs": 0.005
+  },
+  "provenance": {
+    "model_revision_source": "https://huggingface.co/api/models/Qwen/Qwen3-Embedding-0.6B",
+    "model_card": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B",
+    "query_prompt_source": "config_sentence_transformers.json at pinned revision",
+    "pooling_source": "1_Pooling/config.json at pinned revision",
+    "gpu_pilot_status": "pending"
+  }
+}

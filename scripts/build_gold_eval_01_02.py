@@ -794,15 +794,9 @@ GOLD_01: list[dict] = [
             "Nguyên lý tạo vật giải (resolvent) trong phép hợp giải logic để chứng minh mệnh đề P là gì?",
             "Giải thích cách kết hợp phủ định mục tiêu với tập tiên đề để rút gọn các mệnh đề đối ngẫu trong suy diễn logic."
         ],
-        "key_points": [
-            "Thay vì chứng minh trực tiếp mệnh đề đích P đúng, phương pháp chứng minh phủ định ¬P không thể đúng (phản chứng)",
-            "Phép hợp giải kết hợp tập tiên đề đã cho với phủ định của điều cần chứng minh để tạo biểu thức mới gọi là vật giải (resolvent)",
-            "Khi kết hợp hai mệnh đề như (A ∨ B) ∧ (¬B ∨ C), cặp hạng tử đối ngẫu B và ¬B tự triệt tiêu để sinh ra vật giải A ∨ C"
-        ],
+        "key_points": ['Kết hợp tập tiên đề Γ với phủ định ¬P và chuyển về dạng clause để chứng minh bằng phản chứng.', 'Resolution từ A ∨ B và ¬B ∨ C suy ra resolvent A ∨ C bằng cách loại cặp literal đối ngẫu.', 'Resolvent là hệ quả logic của hai mệnh đề cha; không tương đương logic với phép hội ban đầu.', 'Suy ra mệnh đề rỗng □ biểu thị mâu thuẫn, chứng minh Γ ∪ {¬P} không thỏa được và Γ ⊨ P.'],
         "answer": (
-            "Chiến lược chứng minh bằng phản chứng không chứng minh trực tiếp mệnh đề đích P mà chứng minh rằng phủ định của nó (¬P) không thể đúng. "
-            "Phương pháp này kết hợp tập các tiên đề đã biết với phủ định của điều cần chứng minh và áp dụng phép tạo vật giải (resolvent) thông qua phép hợp (AND): "
-            "ví dụ từ hai mệnh đề A ∨ B và ¬B ∨ C, cặp biến đối lập B và ¬B sẽ triệt tiêu nhau để rút gọn thành vật giải mới là A ∨ C."
+            'Để chứng minh mệnh đề P bằng phản chứng, kết hợp tập tiên đề Γ với phủ định ¬P, rồi đưa các công thức về dạng mệnh đề (clause) thích hợp. Áp dụng quy tắc Resolution để suy ra và bổ sung các mệnh đề mới: chẳng hạn từ A ∨ B và ¬B ∨ C suy ra resolvent A ∨ C bằng cách loại cặp literal đối ngẫu B và ¬B. Resolvent là hệ quả logic của hai mệnh đề cha: ((A ∨ B) ∧ (¬B ∨ C)) ⊨ (A ∨ C); không khẳng định phép hội ban đầu tương đương logic với A ∨ C. Tiếp tục phân giải cho đến khi suy ra mệnh đề rỗng □, biểu thị mâu thuẫn. Khi đó Γ ∪ {¬P} không thỏa được, nên Γ ⊨ P.'
         ),
         "evidence": (
             "Thực ra phương pháp này chứng minh phủ định của P. tức –P, không thể đúng được. Do vậy nó có tên là chứng minh bằng phản chứng. "
@@ -811,13 +805,9 @@ GOLD_01: list[dict] = [
             "\\[\n(A \\vee B) \\wedge (\\neg B \\vee C) = A \\vee C\n\\]"
         ),
         "evidence_clean": (
-            "Phương pháp chứng minh bằng phản chứng chứng minh phủ định của P (tức ¬P) không thể đúng, đồng thời tạo biểu thức mới gọi là vật giải (resolvent) bằng cách kết hợp các tiên đề và phủ định của điều phải chứng minh: "
-            "ví dụ (A ∨ B) ∧ (¬B ∨ C) = A ∨ C do B và ¬B tự triệt tiêu."
+            None
         ),
-        "must_not_claim": [
-            "Không khẳng định phương pháp phản chứng giữ nguyên đích P mà không lấy phủ định ¬P.",
-            "Không khẳng định cặp biến cùng dấu (như B và B) sẽ tự triệt tiêu khi tạo vật giải."
-        ],
+        "must_not_claim": ['Không khẳng định (A ∨ B) ∧ (¬B ∨ C) tương đương logic với A ∨ C.', 'Không coi Resolution là phép rút gọn đại số của phép hội; đây là quy tắc suy diễn bảo toàn hệ quả logic.', 'Không bỏ bước thêm phủ định mục tiêu ¬P vào tập tiên đề.', 'Không khẳng định cặp literal cùng dấu có thể bị loại bằng Resolution.', 'Không coi việc chưa tìm được mệnh đề rỗng là bằng chứng P sai.'],
         "page": 85,
         "question_type": "Nguyên lý hoạt động",
         "reasoning_type": "causal_mechanism",
