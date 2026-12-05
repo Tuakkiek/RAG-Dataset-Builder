@@ -20,7 +20,13 @@ from typing import Any
 import httpx
 from PIL import Image
 
-from .config import GEMINI_API_KEY, GEMINI_MODEL
+from .config import (
+    ANTHROPIC_API_KEY,
+    ANTHROPIC_MESSAGES_URL,
+    ANTHROPIC_MODEL,
+    GEMINI_API_KEY,
+    GEMINI_MODEL,
+)
 
 MAX_FILE_BYTES = 20 * 1024 * 1024  # 20 MB
 MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB
@@ -323,14 +329,60 @@ async def analyze_image_with_vision(
     search_keywords = ""
     vision_used = False
 
-    if GEMINI_API_KEY:
-        vision_prompt = (
-            "Bạn là bộ phân tích thị giác học thuật AI/CS. Hãy phân tích ngắn gọn, chính xác nội dung trong ảnh:\n"
-            "1. Loại ảnh (slide bài giảng / sơ đồ kiến trúc / công thức toán / mã nguồn / terminal báo lỗi / bảng số liệu).\n"
-            "2. Trích xuất NGUYÊN VĂN các chữ, công thức (dạng LaTeX $...$), đoạn code hoặc thông báo lỗi quan trọng nhìn thấy.\n"
-            "3. Liệt kê 5-10 từ khóa chuyên ngành (tiếng Anh và tiếng Việt) để tìm kiếm trong kho giáo trình AI.\n"
-            f"Ngữ cảnh câu hỏi của người dùng: {user_prompt or '(người dùng chưa nhập thêm câu hỏi)'}"
-        )
+    vision_prompt = (
+        "Bạn là bộ phân tích thị giác học thuật AI/CS. Hãy phân tích ngắn gọn, chính xác nội dung trong ảnh:\n"
+        "1. Loại ảnh (slide bài giảng / sơ đồ kiến trúc / công thức toán / mã nguồn / terminal báo lỗi / bảng số liệu).\n"
+        "2. Trích xuất NGUYÊN VĂN các chữ, công thức (dạng LaTeX $...$), đoạn code hoặc thông báo lỗi quan trọng nhìn thấy.\n"
+        "3. Liệt kê 5-10 từ khóa chuyên ngành (tiếng Anh và tiếng Việt) để tìm kiếm trong kho giáo trình AI.\n"
+        f"Ngữ cảnh câu hỏi của người dùng: {user_prompt or '(người dùng chưa nhập thêm câu hỏi)'}"
+    )
+
+    # 1. Try Anthropic-compatible Messages Vision API (including proxy gateways like gwai.cloud)
+    if ANTHROPIC_API_KEY:
+        ant_url = ANTHROPIC_MESSAGES_URL
+        try:
+            async with httpx.AsyncClient(timeout=35.0) as client:
+                resp = await client.post(
+                    ant_url,
+                    headers={
+                        "x-api-key": ANTHROPIC_API_KEY,
+                        "anthropic-version": "2023-06-01",
+                        "content-type": "application/json",
+                    },
+                    json={
+                        "model": ANTHROPIC_MODEL,
+                        "max_tokens": 900,
+                        "temperature": 0.1,
+                        "messages": [
+                            {
+                                "role": "user",
+                                "content": [
+                                    {
+                                        "type": "image",
+                                        "source": {
+                                            "type": "base64",
+                                            "media_type": norm_mime,
+                                            "data": b64_str,
+                                        },
+                                    },
+                                    {"type": "text", "text": vision_prompt},
+                                ],
+                            }
+                        ],
+                    },
+                )
+            if resp.status_code == 200:
+                blocks = resp.json().get("content") or []
+                text_out = "\n".join(b.get("text", "") for b in blocks if b.get("type") == "text" and b.get("text")).strip()
+                if text_out:
+                    vision_used = True
+                    vision_summary = text_out
+                    ocr_text = text_out
+        except Exception:
+            pass
+
+    # 2. Fallback to native Gemini Vision REST API
+    if not vision_used and GEMINI_API_KEY:
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
             f"{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
@@ -366,12 +418,14 @@ async def analyze_image_with_vision(
                         vision_used = True
                         vision_summary = text_out
                         ocr_text = text_out
-                        for line in text_out.splitlines():
-                            low = line.lower()
-                            if "từ khóa" in low or "keyword" in low:
-                                search_keywords += " " + line
         except Exception:
             pass
+
+    if vision_used and ocr_text:
+        for line in ocr_text.splitlines():
+            low = line.lower()
+            if "từ khóa" in low or "keyword" in low:
+                search_keywords += " " + line
 
     if not vision_summary:
         vision_summary = f"[Ảnh đính kèm: {safe_name} ({width}x{height}, {norm_mime})]"

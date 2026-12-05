@@ -43,6 +43,21 @@ ENABLE_QWEN_ENCODER = os.getenv("RAG_ENABLE_QWEN_ENCODER", "auto").lower()  # au
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
 OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").strip()
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini").strip()
+ANTHROPIC_API_KEY = (os.getenv("ANTHROPIC_API_KEY", "") or os.getenv("ANTHROPIC_AUTH_TOKEN", "")).strip()
+ANTHROPIC_BASE_URL = os.getenv("ANTHROPIC_BASE_URL", "https://api.anthropic.com").strip()
+ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-3-5-sonnet-latest").strip()
+
+
+def build_anthropic_messages_url(base_url: str) -> str:
+    clean = (base_url or "https://api.anthropic.com").strip().rstrip("/")
+    if clean.endswith("/v1/messages"):
+        return clean
+    if clean.endswith("/v1"):
+        return f"{clean}/messages"
+    return f"{clean}/v1/messages"
+
+
+ANTHROPIC_MESSAGES_URL = build_anthropic_messages_url(ANTHROPIC_BASE_URL)
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "").strip()

@@ -17,6 +17,9 @@ import httpx
 import tiktoken
 
 from .config import (
+    ANTHROPIC_API_KEY,
+    ANTHROPIC_MESSAGES_URL,
+    ANTHROPIC_MODEL,
     CATEGORY_MAP,
     CHROMA_DIR,
     CHUNK_STATS_PATH,
@@ -715,6 +718,27 @@ class RAGEngine:
             user_prompt_sections.append(f"Ngữ cảnh truy xuất từ kho giáo trình RAG:\n{context_text}")
         return role_instruction, "\n\n".join(user_prompt_sections)
 
+    def _build_anthropic_messages(
+        self,
+        full_user_prompt: str,
+        inline_images: list[dict[str, str]] | None = None,
+    ) -> list[dict[str, Any]]:
+        content_blocks: list[dict[str, Any]] = []
+        for img in (inline_images or [])[:4]:
+            if img.get("base64Data") and img.get("mimeType"):
+                content_blocks.append(
+                    {
+                        "type": "image",
+                        "source": {
+                            "type": "base64",
+                            "media_type": img["mimeType"],
+                            "data": img["base64Data"],
+                        },
+                    }
+                )
+        content_blocks.append({"type": "text", "text": full_user_prompt})
+        return [{"role": "user", "content": content_blocks}]
+
     def _build_gemini_parts(
         self,
         role_instruction: str,
@@ -800,7 +824,53 @@ class RAGEngine:
                 if emitted:
                     return
 
-        # 2. Gemini REST SSE stream (text + inline images)
+        # 2. Anthropic-compatible Messages SSE stream (supports proxy gateways & inline images)
+        if ANTHROPIC_API_KEY:
+            emitted = False
+            try:
+                ant_url = ANTHROPIC_MESSAGES_URL
+                ant_msgs = self._build_anthropic_messages(full_user_prompt, inline_images)
+                async with httpx.AsyncClient(timeout=60.0) as client:
+                    async with client.stream(
+                        "POST",
+                        ant_url,
+                        headers={
+                            "x-api-key": ANTHROPIC_API_KEY,
+                            "anthropic-version": "2023-06-01",
+                            "content-type": "application/json",
+                        },
+                        json={
+                            "model": ANTHROPIC_MODEL,
+                            "max_tokens": 2048,
+                            "temperature": 0.2,
+                            "system": role_instruction,
+                            "messages": ant_msgs,
+                            "stream": True,
+                        },
+                    ) as resp:
+                        if resp.status_code == 200:
+                            async for line in resp.aiter_lines():
+                                if not line.startswith("data:"):
+                                    continue
+                                data_str = line[5:].strip()
+                                if not data_str or data_str == "[DONE]":
+                                    continue
+                                try:
+                                    chunk = json.loads(data_str)
+                                    if chunk.get("type") == "content_block_delta":
+                                        delta = chunk.get("delta") or {}
+                                        if delta.get("type") == "text_delta" and delta.get("text"):
+                                            emitted = True
+                                            yield delta["text"]
+                                except Exception:
+                                    continue
+                if emitted:
+                    return
+            except Exception:
+                if emitted:
+                    return
+
+        # 3. Gemini REST SSE stream (text + inline images)
         if GEMINI_API_KEY:
             emitted = False
             try:
@@ -939,7 +1009,36 @@ class RAGEngine:
             except Exception:
                 pass
 
-        # 2. Try Gemini REST API if configured (natively multimodal: text + inline images!)
+        # 2. Try Anthropic-compatible Messages API (including gwai.cloud & inline images)
+        if ANTHROPIC_API_KEY:
+            try:
+                ant_url = ANTHROPIC_MESSAGES_URL
+                ant_msgs = self._build_anthropic_messages(full_user_prompt, inline_images)
+                async with httpx.AsyncClient(timeout=45.0) as client:
+                    resp = await client.post(
+                        ant_url,
+                        headers={
+                            "x-api-key": ANTHROPIC_API_KEY,
+                            "anthropic-version": "2023-06-01",
+                            "content-type": "application/json",
+                        },
+                        json={
+                            "model": ANTHROPIC_MODEL,
+                            "max_tokens": 2048,
+                            "temperature": 0.2,
+                            "system": role_instruction,
+                            "messages": ant_msgs,
+                        },
+                    )
+                    if resp.status_code == 200:
+                        blocks = resp.json().get("content") or []
+                        txt = "\n".join(b.get("text", "") for b in blocks if b.get("type") == "text" and b.get("text")).strip()
+                        if txt:
+                            return txt
+            except Exception:
+                pass
+
+        # 3. Try Gemini REST API if configured (natively multimodal: text + inline images!)
         if GEMINI_API_KEY:
             try:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
