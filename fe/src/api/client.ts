@@ -2,7 +2,21 @@
 
 import type { ChatAttachment, Citation, RelatedImage } from '../types';
 
-const API_BASE = '/api/v1';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/+$/, '');
+
+export function resolveMediaUrl(url?: string): string {
+  if (!url) return '';
+  if (/^(https?:|blob:|data:)/i.test(url)) return url;
+  if (API_BASE.startsWith('http://') || API_BASE.startsWith('https://')) {
+    try {
+      const origin = new URL(API_BASE).origin;
+      return `${origin}${url.startsWith('/') ? url : `/${url}`}`;
+    } catch {
+      return url;
+    }
+  }
+  return url;
+}
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {

@@ -1,6 +1,7 @@
 import React from 'react';
 import { FileCode, FileText, Image as ImageIcon, X, Eye } from 'lucide-react';
 import type { ChatAttachment } from '../../types';
+import { resolveMediaUrl } from '../../api/client';
 
 interface ChatAttachmentBadgeProps {
   attachment: ChatAttachment;
@@ -25,15 +26,17 @@ export const ChatAttachmentBadge: React.FC<ChatAttachmentBadgeProps> = ({
 }) => {
   const isImage = attachment.type === 'image';
 
+  const resolvedUrl = resolveMediaUrl(attachment.url);
+
   const handleClick = () => {
-    if (isImage && attachment.url && onViewImage) {
-      onViewImage(attachment.url, attachment.name);
+    if (isImage && resolvedUrl && onViewImage) {
+      onViewImage(resolvedUrl, attachment.name);
     } else if (!isImage && onViewDocument) {
       onViewDocument(attachment);
     }
   };
 
-  if (isImage && attachment.url) {
+  if (isImage && resolvedUrl) {
     return (
       <div
         style={{
@@ -49,7 +52,7 @@ export const ChatAttachmentBadge: React.FC<ChatAttachmentBadgeProps> = ({
         }}
       >
         <img
-          src={attachment.url}
+          src={resolvedUrl}
           alt={attachment.name}
           onClick={handleClick}
           style={{

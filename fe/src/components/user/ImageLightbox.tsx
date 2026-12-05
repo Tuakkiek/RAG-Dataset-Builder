@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { X, Download, ZoomIn } from 'lucide-react';
+import { resolveMediaUrl } from '../../api/client';
 
 interface ImageLightboxProps {
   imageUrl: string | null;
@@ -24,6 +25,7 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({
   }, [imageUrl, onClose]);
 
   if (!imageUrl) return null;
+  const resolvedUrl = resolveMediaUrl(imageUrl);
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -74,7 +76,7 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <a
-              href={imageUrl}
+              href={resolvedUrl}
               download={imageName || 'image.png'}
               target="_blank"
               rel="noreferrer"
@@ -124,7 +126,7 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({
           }}
         >
           <img
-            src={imageUrl}
+            src={resolvedUrl}
             alt={imageName || 'Preview'}
             style={{
               maxWidth: '86vw',

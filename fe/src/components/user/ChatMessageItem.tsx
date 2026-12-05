@@ -15,6 +15,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { ChatAttachment, ChatMessage, Citation } from '../../types';
+import { resolveMediaUrl } from '../../api/client';
 import { ChatAttachmentBadge } from './ChatAttachmentBadge';
 
 interface ChatMessageItemProps {
@@ -378,7 +379,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                   type="button"
                   onClick={() =>
                     onViewImage?.(
-                      img.url,
+                      resolveMediaUrl(img.url),
                       img.documentTitle,
                       `Trang ${img.pageNumber}${img.sectionPath ? ` • ${img.sectionPath}` : ''}`,
                     )
@@ -396,7 +397,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                   }}
                 >
                   <img
-                    src={img.url}
+                    src={resolveMediaUrl(img.url)}
                     alt={img.documentTitle}
                     style={{
                       width: '100%',
