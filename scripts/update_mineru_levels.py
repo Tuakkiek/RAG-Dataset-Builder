@@ -11,9 +11,26 @@ from tempfile import NamedTemporaryFile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CHAPTER = re.compile(r"^(?:chương|chapter)\s+(\d{1,3}(?:\.\d{1,2})*)(?=$|\.(?!\d)|[\s:–—-])", re.I)
-# Avoid course identifiers such as 6.825 and years such as 2025.
-NUMBERED = re.compile(r"^(\d{1,3}(?:\.\d{1,2})*)[.:]?\s+[^\W\d_]")
+CHAPTER = re.compile(
+    r"^(?:chương|chöông|chapter)\s*[-:–—]?\s*(\d{1,3}(?:\.\d{1,2})*|[IVXL]+)"
+    r"(?=$|\.(?!\d)|[\s:–—-])", re.I
+)
+# Limit component lengths to avoid years and course codes such as 6.825.
+NUMBERED = re.compile(
+    r"^((?:\d{1,3}|[A-Z]|[IVXL]+)(?:\.\d{1,2})+)"
+    r"(?:\.(?!\d)\s*|[):]\s*|\s+)(?=\S)"
+)
+JOINED = re.compile(r"^(\d{1,3}(?:\.\d{1,2}){2,})(?=[^\W\d_])")
+SINGLE = re.compile(r"^(\d{1,3})[.:]?\s+[^\W\d_]")
+PAGE_CHAPTER = re.compile(r"^(\d{1,3})\.\s+[^\W\d_]")
+
+
+def section_number(title):
+    # Normalize OCR spacing only for recognition, never edit the title itself.
+    title = re.sub(r"(?<=\d)\s+\.(?=\d)", ".", title.strip())
+    # OCR can join the last digit directly to a word, e.g. 1.2.2.4Phép.
+    match = NUMBERED.match(title) or JOINED.match(title)
+    return match[1] if match else None
 
 
 def heading_level(block, following):
@@ -25,31 +42,43 @@ def heading_level(block, following):
     if chapter:
         return chapter[1].count(".") + 1
 
-    number = NUMBERED.match(title)
-    if number and "." in number[1]:
-        return number[1].count(".") + 1
+    number = section_number(title)
+    if number:
+        return number.count(".") + 1
     if block["type"] == "doc_title":
         return 1
 
     # A single number may be a list item. Require a matching subsection.
-    if number and isinstance(following, str):
-        child = NUMBERED.match(following.strip())
-        if child and child[1].startswith(number[1] + "."):
+    single = SINGLE.match(title)
+    if single and isinstance(following, str):
+        child = section_number(following)
+        if child and child.startswith(single[1] + "."):
             return 1
     return None
 
 
 def update_levels(document):
-    headings = [
-        block
-        for page in document["pages"]
-        for block in page["blocks"]
-        if block["type"] in {"paragraph_title", "doc_title"}
-    ]
+    headings = []
+    page_numbers = {}
+    for page in document["pages"]:
+        for position, block in enumerate(page["blocks"]):
+            if block["type"] not in {"paragraph_title", "doc_title"}:
+                continue
+            title = block.get("content")
+            if position == 0 and isinstance(title, str):
+                match = PAGE_CHAPTER.match(title.strip())
+                if match:
+                    page_numbers[len(headings)] = int(match[1])
+            headings.append(block)
+
+    # Some books number chapters without subsections. Require at least five
+    # consecutive page-opening titles from 1, ignoring lists within a page.
+    numbers = list(page_numbers.values())
+    sequential = len(numbers) >= 5 and numbers == list(range(1, len(numbers) + 1))
     changes = Counter()
     for i, block in enumerate(headings):
         following = headings[i + 1].get("content") if i + 1 < len(headings) else None
-        level = heading_level(block, following)
+        level = 1 if sequential and i in page_numbers else heading_level(block, following)
         if level is not None and block.get("level") != level:
             changes[block.get("level"), level] += 1
             block["level"] = level
