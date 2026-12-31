@@ -1,180 +1,161 @@
-"""Authentication endpoints using HttpOnly Cookie sessions per docs/api_contract.md."""
+"""MSSV/password authentication with server-side, hashed bearer sessions."""
+from contextlib import contextmanager
+import hashlib
+from threading import Lock
+from typing import Annotated
 
-from __future__ import annotations
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import delete, func, insert, select, text, update
+from sqlalchemy.exc import IntegrityError
 
-from typing import Any
-
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
-from pydantic import BaseModel, Field
-
-from ..config import COOKIE_SECURE, SESSION_COOKIE_NAME, SESSION_TTL_HOURS
-from ..database import (
-    create_session,
-    get_conn,
-    get_user_by_session,
-    hash_password,
-    utc_now_iso,
-    verify_password,
-)
+from .. import config
+from ..database import get_conn, sessions, users, utc_now
+from ..security import (auth_limiter, create_session, hash_password, needs_rehash,
+                        normalize_username, token_hash, user_by_session, verify_password)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+registration_lock = Lock()
+dummy_password_hash = hash_password("dummy-credential-for-timing")
 
 
-class RegisterRequest(BaseModel):
-    user_name: str = Field(..., min_length=1, max_length=100)
-    full_name: str = Field(..., min_length=1, max_length=200)
-    password: str = Field(..., min_length=8, max_length=128)
+def api_error(code_status, code, message, request=None):
+    return HTTPException(code_status, {"error": {"code": code, "message": message,
+        "request_id": getattr(getattr(request, "state", None), "request_id", "req_unknown")}})
 
 
 class LoginRequest(BaseModel):
-    user_name: str = Field(..., min_length=1, max_length=100)
-    password: str = Field(..., min_length=1, max_length=128)
+    model_config = ConfigDict(extra="forbid")
+    user_name: str = Field(min_length=1, max_length=100)
+    password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("user_name")
+    @classmethod
+    def username(cls, value):
+        return normalize_username(value)
+
+
+class RegisterRequest(LoginRequest):
+    password: str = Field(min_length=8, max_length=128)
 
 
 class ChangePasswordRequest(BaseModel):
-    current_password: str = Field(..., min_length=1, max_length=128)
-    new_password: str = Field(..., min_length=8, max_length=128)
+    model_config = ConfigDict(extra="forbid")
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
 
 
-def api_error(status_code: int, code: str, message: str, request: Request, details: dict | None = None) -> HTTPException:
-    body: dict[str, Any] = {
-        "error": {
-            "code": code,
-            "message": message,
-            "request_id": getattr(request.state, "request_id", "req_unknown"),
-        }
-    }
-    if details:
-        body["error"]["details"] = details
-    return HTTPException(status_code=status_code, detail=body)
-
-
-def require_current_user(
-    request: Request,
-    rag_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
-) -> dict[str, Any]:
+def require_current_user(request: Request, authorization: Annotated[str | None, Header()] = None):
+    scheme, _, token = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer" or not token or len(token) > 128:
+        raise api_error(401, "UNAUTHORIZED", "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", request)
     with get_conn() as conn:
-        user = get_user_by_session(conn, rag_session)
+        user = user_by_session(conn, token)
     if not user:
-        raise api_error(status.HTTP_401_UNAUTHORIZED, "UNAUTHORIZED", "Yêu cầu xác thực.", request)
+        raise api_error(401, "UNAUTHORIZED", "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", request)
+    request.state.session_token_hash = token_hash(token)
+    return dict(user)
+
+
+def require_technician(request: Request, user=Depends(require_current_user)):
+    if user["role"] not in {"ADMIN", "TECH"}:
+        raise api_error(403, "FORBIDDEN", "Tài khoản sinh viên không có quyền truy cập chức năng kỹ thuật.", request)
     return user
 
 
-@router.post("/register", status_code=status.HTTP_201_CREATED)
-def register(payload: RegisterRequest, request: Request) -> dict[str, Any]:
-    uname = payload.user_name.strip()
-    fname = payload.full_name.strip()
-    if not uname or not fname:
-        raise api_error(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
-            "VALIDATION_ERROR",
-            "Dữ liệu request không vượt qua kiểm tra hợp lệ.",
-            request,
-        )
+def rate_limit(request, action, username):
+    peer = request.client.host if request.client else "unknown"
+    if not auth_limiter.allow(action, peer, username):
+        raise api_error(429, "AUTH_RATE_LIMIT", "Bạn đã thử quá nhiều lần. Vui lòng thử lại sau vài phút.", request)
 
-    with get_conn() as conn:
-        existing = conn.execute("SELECT id FROM users WHERE user_name = ?", (uname,)).fetchone()
-        if existing:
-            raise api_error(
-                status.HTTP_409_CONFLICT,
-                "USERNAME_ALREADY_EXISTS",
-                "Tên người dùng đã tồn tại.",
-                request,
-            )
-        cur = conn.execute(
-            "INSERT INTO users (user_name, full_name, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)",
-            (uname, fname, hash_password(payload.password), "USER", utc_now_iso()),
-        )
-        user_id = cur.lastrowid
-        return {
-            "message": "Đăng ký tài khoản thành công",
-            "user": {
-                "id": user_id,
-                "user_name": uname,
-                "full_name": fname,
-                "role": "USER",
-            },
-        }
+
+@contextmanager
+def serialized_registration(conn):
+    """Serialize count+insert across MySQL connections without another app table."""
+    with registration_lock:
+        name = "rag-register-" + hashlib.sha256(str(conn.engine.url.database).encode()).hexdigest()[:32]
+        mysql = conn.dialect.name == "mysql"
+        if mysql and conn.execute(text("SELECT GET_LOCK(:name, 10)"), {"name": name}).scalar() != 1:
+            raise api_error(503, "REGISTRATION_BUSY", "Đăng ký đang bận. Vui lòng thử lại.")
+        try:
+            yield
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            if mysql:
+                conn.execute(text("SELECT RELEASE_LOCK(:name)"), {"name": name})
+
+
+@router.post("/register", status_code=201)
+def register(payload: RegisterRequest, request: Request):
+    rate_limit(request, "register", payload.user_name)
+    if not config.REGISTRATION_OPEN:
+        raise api_error(403, "REGISTRATION_CLOSED", "Đăng ký hiện đã đóng.", request)
+    if config.REGISTRATION_ALLOWLIST_PATH:
+        from pathlib import Path
+        allowed = {line.strip().upper() for line in Path(config.REGISTRATION_ALLOWLIST_PATH).read_text(encoding="utf-8").splitlines()}
+        if payload.user_name not in allowed:
+            raise api_error(403, "REGISTRATION_CLOSED", "MSSV chưa nằm trong danh sách tham gia thử nghiệm.", request)
+    hashed = hash_password(payload.password)
+    try:
+        with get_conn() as conn, serialized_registration(conn):
+            if conn.execute(select(users.c.id).where(users.c.user_name == payload.user_name)).first():
+                raise api_error(409, "USERNAME_ALREADY_EXISTS", "MSSV đã được đăng ký.", request)
+            if conn.execute(select(func.count()).select_from(users)).scalar_one() >= config.MAX_USERS:
+                raise api_error(403, "REGISTRATION_FULL", "Đã đủ số tài khoản tham gia thử nghiệm.", request)
+            uid = conn.execute(insert(users).values(user_name=payload.user_name, password_hash=hashed,
+                                role="USER", is_active=True, created_at=utc_now())).inserted_primary_key[0]
+    except IntegrityError:
+        raise api_error(409, "USERNAME_ALREADY_EXISTS", "MSSV đã được đăng ký.", request) from None
+    return {"message":"Đăng ký thành công. Vui lòng đăng nhập.",
+            "user":{"id":uid, "user_name":payload.user_name, "role":"USER"}}
 
 
 @router.post("/login")
-def login(payload: LoginRequest, request: Request, response: Response) -> dict[str, Any]:
+def login(payload: LoginRequest, request: Request, response: Response):
+    rate_limit(request, "login", payload.user_name)
     with get_conn() as conn:
-        row = conn.execute(
-            "SELECT id, user_name, full_name, password_hash, role FROM users WHERE user_name = ?",
-            (payload.user_name.strip(),),
-        ).fetchone()
-        if not row or not verify_password(payload.password, row["password_hash"]):
-            raise api_error(
-                status.HTTP_401_UNAUTHORIZED,
-                "INVALID_CREDENTIALS",
-                "Tên người dùng hoặc mật khẩu không đúng.",
-                request,
-            )
+        row = conn.execute(select(users).where(users.c.user_name == payload.user_name).with_for_update()).mappings().first()
+        valid = verify_password(payload.password, row["password_hash"] if row else dummy_password_hash)
+        if not row or not row["is_active"] or not valid:
+            raise api_error(401, "INVALID_CREDENTIALS", "MSSV hoặc mật khẩu không đúng.", request)
+        if needs_rehash(row["password_hash"]):
+            conn.execute(update(users).where(users.c.id == row["id"]).values(password_hash=hash_password(payload.password)))
+        conn.execute(delete(sessions).where(sessions.c.user_id == row["id"], sessions.c.expires_at <= utc_now()))
         token = create_session(conn, row["id"])
-
-    response.set_cookie(
-        key=SESSION_COOKIE_NAME,
-        value=token,
-        httponly=True,
-        secure=COOKIE_SECURE,
-        samesite="lax",
-        max_age=SESSION_TTL_HOURS * 3600,
-    )
-    return {
-        "message": "Đăng nhập thành công",
-        "user": {
-            "id": row["id"],
-            "user_name": row["user_name"],
-            "full_name": row["full_name"],
-            "role": row["role"],
-        },
-    }
+        user = {key:row[key] for key in ("id", "user_name", "role")}
+    response.headers["Cache-Control"] = "no-store"
+    response.delete_cookie(config.SESSION_COOKIE_NAME)
+    return {"access_token":token, "token_type":"Bearer", "expires_in":config.SESSION_TTL_HOURS*3600, "user":user}
 
 
 @router.get("/me")
-def me(current_user: dict[str, Any] = Depends(require_current_user)) -> dict[str, Any]:
-    return current_user
+def me(response: Response, user=Depends(require_current_user)):
+    response.headers["Cache-Control"] = "no-store"
+    return user
 
 
 @router.post("/logout")
-def logout(
-    response: Response,
-    rag_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
-) -> dict[str, str]:
-    if rag_session:
-        with get_conn() as conn:
-            conn.execute("DELETE FROM sessions WHERE token = ?", (rag_session,))
-    response.delete_cookie(key=SESSION_COOKIE_NAME)
-    return {"message": "Đăng xuất thành công"}
+def logout(request: Request, response: Response, user=Depends(require_current_user)):
+    with get_conn() as conn:
+        conn.execute(delete(sessions).where(sessions.c.token_hash == request.state.session_token_hash))
+    response.delete_cookie(config.SESSION_COOKIE_NAME)
+    return {"message":"Đã đăng xuất."}
 
 
 @router.patch("/password")
-def change_password(
-    payload: ChangePasswordRequest,
-    request: Request,
-    current_user: dict[str, Any] = Depends(require_current_user),
-) -> dict[str, str]:
+def change_password(payload: ChangePasswordRequest, request: Request, user=Depends(require_current_user)):
+    rate_limit(request, "password", user["user_name"])
     if payload.new_password == payload.current_password:
-        raise api_error(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
-            "VALIDATION_ERROR",
-            "Dữ liệu request không vượt qua kiểm tra hợp lệ.",
-            request,
-            details={"new_password": "Mật khẩu mới phải khác mật khẩu hiện tại."},
-        )
-
+        raise api_error(422, "VALIDATION_ERROR", "Mật khẩu mới phải khác mật khẩu hiện tại.", request)
     with get_conn() as conn:
-        row = conn.execute("SELECT password_hash FROM users WHERE id = ?", (current_user["id"],)).fetchone()
-        if not row or not verify_password(payload.current_password, row["password_hash"]):
-            raise api_error(
-                status.HTTP_401_UNAUTHORIZED,
-                "INVALID_CURRENT_PASSWORD",
-                "Mật khẩu hiện tại không đúng.",
-                request,
-            )
-        conn.execute(
-            "UPDATE users SET password_hash = ? WHERE id = ?",
-            (hash_password(payload.new_password), current_user["id"]),
-        )
-    return {"message": "Đổi mật khẩu thành công"}
+        row = conn.execute(select(users).where(users.c.id == user["id"]).with_for_update()).mappings().one()
+        if not conn.execute(select(sessions.c.token_hash).where(sessions.c.token_hash == request.state.session_token_hash)).first():
+            raise api_error(401, "UNAUTHORIZED", "Phiên đăng nhập đã hết hạn.", request)
+        if not verify_password(payload.current_password, row["password_hash"]):
+            raise api_error(401, "INVALID_CURRENT_PASSWORD", "Mật khẩu hiện tại không đúng.", request)
+        conn.execute(update(users).where(users.c.id == user["id"]).values(password_hash=hash_password(payload.new_password)))
+        conn.execute(delete(sessions).where(sessions.c.user_id == user["id"]))
+    return {"message":"Đã đổi mật khẩu. Vui lòng đăng nhập lại."}

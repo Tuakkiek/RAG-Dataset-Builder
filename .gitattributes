@@ -17,7 +17,11 @@ data/chunked/parents.jsonl filter=lfs diff=lfs merge=lfs -text
 
 # Compact vector embeddings (.npy) and metadata (_meta.jsonl)
 *.npy filter=lfs diff=lfs merge=lfs -text
+*.faiss filter=lfs diff=lfs merge=lfs -text
 data/embeddings/**/*_meta.jsonl filter=lfs diff=lfs merge=lfs -text
 
 # Persistent ChromaDB vector store binaries (SQLite + HNSW indexes)
 data/chroma_db/** filter=lfs diff=lfs merge=lfs -text
+
+# VPS shell scripts must survive a Windows checkout with Unix line endings.
+deploy/vps/*.sh text eol=lf

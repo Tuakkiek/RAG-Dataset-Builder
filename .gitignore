@@ -5,6 +5,7 @@ __pycache__/
 
 # Virtual environments
 .venv/
+.venv-pilot/
 venv/
 env/
 ENV/
@@ -45,6 +46,7 @@ Thumbs.db
 # Environment / secrets
 .env
 .env.*
+!.env.example
 *.log
 
 # Project notes
@@ -61,3 +63,19 @@ todo-api/
 data/embeddings/**/*_vectors.jsonl
 
 /tmp/
+/artifacts/pilot/
+
+# Qwen3 4B runtime checkpoints; finalized vectors and manifests are tracked.
+/data/embeddings/qwen3_4b_gold_v2/**/.validation/
+/data/embeddings/qwen3_4b_gold_v2/**/.run.lock
+/data/embeddings/qwen3_4b_gold_v2/**/.progress.json-*
+/data/embeddings/qwen3_4b_gold_v2/**/progress.json
+/data/embeddings/qwen3_4b_gold_v2/**/batch-*.json
+/data/embeddings/qwen3_4b_gold_v2/**/batch-*.npy
+/data/embeddings/qwen3_4b_gold_v2/**/*.part
+/data/embeddings/qwen3_4b_gold_v2/**/embeddings.part.npy
+/data/chunking_extensions/adaptive_child_v2/.phase3_staging/*.lock
+/reports/research_results_4b_package.json
+
+# ZIP archives stay Local; source and research artifacts remain tracked.
+*.zip

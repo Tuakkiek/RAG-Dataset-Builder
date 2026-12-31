@@ -1,0 +1,16 @@
+{
+  "schema_version": "retrieval_4b_experiment_v1",
+  "gold_version": "gold_eval_v2.0",
+  "base_embedding_config": "configs/embedding_qwen3_4b.json",
+  "methods": ["CH01", "CH02", "CH03", "CH04", "CH05"],
+  "query_jobs": ["dev", "test", "dev_variants", "test_variants"],
+  "preparation_namespace": "artifacts/retrieval_4b_gold_v2",
+  "embedding_namespace": "data/embeddings/qwen3_4b_gold_v2",
+  "index_namespace": "data/indexes/qwen3_4b_gold_v2",
+  "smoke_namespace": "tmp/retrieval_4b_gold_v2",
+  "minimum_free_disk_headroom_bytes": 2147483648,
+  "shared_query_embeddings": true,
+  "document_batch_size": 128,
+  "document_timeout_seconds": 60,
+  "smoke_proposed_max_usd": "0.05"
+}

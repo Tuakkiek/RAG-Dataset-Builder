@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
+from contextlib import aclosing
 import secrets
 import sys
 import time
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -20,9 +21,17 @@ from ..multimodal import (
     build_multimodal_retrieval_query,
     extract_uploaded_file,
 )
-from ..rag_engine import rag_engine, scope_to_categories
+from ..legacy_studio import rag_engine, scope_to_categories
 
-router = APIRouter(tags=["rag-portal"])
+from .. import chat_service
+from .auth import api_error, require_current_user, require_technician
+
+
+def uploads_disabled(request: Request):
+    raise api_error(503, "UPLOAD_DISABLED", "Tải tệp chưa được bật trong giai đoạn thử nghiệm này.", request)
+
+
+router = APIRouter(tags=["rag-portal"], dependencies=[Depends(require_current_user)])
 
 # Ensure src/ is importable so Chunking Studio preview can reuse src/chunk_dataset.py helpers
 if str(ROOT_DIR) not in sys.path:
@@ -31,10 +40,11 @@ if str(ROOT_DIR) not in sys.path:
 
 class PortalChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=4000)
-    knowledgeScope: str = Field(default="ALL")
-    persona: str = Field(default="academic")
+    knowledgeScope: str = Field(default="ALL", max_length=32)
+    persona: str = Field(default="academic", max_length=16)
     conversationHistory: list[dict[str, Any]] = Field(default_factory=list)
-    topK: int = Field(default=5, ge=1, le=15)
+    topK: int = Field(default=10, ge=1, le=15)
+    conversationId: int | None = Field(default=None, gt=0)
 
 
 class RetrievalSearchRequest(BaseModel):
@@ -167,74 +177,12 @@ def _build_follow_ups(query: str) -> list[str]:
 # 1. END-USER PORTAL APIS (Chat, Multimodal Chat, Topics, Quiz, Playground)
 # ---------------------------------------------------------------------------
 @router.post("/chat/completions")
-async def portal_chat_completions(payload: PortalChatRequest, request: Request) -> dict[str, Any]:
-    greeting_reply = rag_engine.detect_conversational_reply(payload.message)
-    if greeting_reply:
-        return {
-            "requestId": getattr(request.state, "request_id", "req_portal"),
-            "answer": greeting_reply,
-            "citations": [],
-            "relatedImages": [],
-            "suggestedFollowUps": [
-                "Thuật toán A* hoạt động như thế nào và điều kiện tối ưu?",
-                "Quy trình thuật toán Contrastive Divergence (CD) huấn luyện RBM?",
-                "How is Information or Entropy defined in decision tree learning?",
-            ],
-            "retrievalMeta": {
-                "mode": "conversational_greeting",
-                "executionTimeMs": 1,
-                "chromaTextCount": rag_engine.get_chroma_text_count(),
-            },
-        }
-
-    retrieval = rag_engine.retrieve(
-        query=payload.message,
-        top_k=payload.topK,
-        knowledge_scope=payload.knowledgeScope,
-        use_parent_context=True,
-    )
-    items = retrieval["results"]
-    related_images = rag_engine.retrieve_images(
-        query=payload.message,
-        text_items=items,
-        top_k=3,
-        allowed_categories=scope_to_categories(payload.knowledgeScope),
-    )
-    answer = await rag_engine.synthesize_answer(
-        payload.message,
-        items,
-        payload.conversationHistory,
-        persona=payload.persona,
-    )
-
-    citations = [
-        {
-            "id": f"cite_{idx}",
-            "chunkId": item["chunkId"],
-            "documentTitle": item["documentTitle"],
-            "pageNumber": item["pageNumber"],
-            "snippet": item["content"],
-            "similarityScore": item["similarityScore"],
-        }
-        for idx, item in enumerate(items, start=1)
-    ]
-
-    return {
-        "requestId": getattr(request.state, "request_id", "req_portal"),
-        "answer": answer,
-        "citations": citations,
-        "relatedImages": related_images,
-        "suggestedFollowUps": _build_follow_ups(payload.message),
-        "retrievalMeta": {
-            "mode": retrieval["mode"],
-            "executionTimeMs": retrieval["executionTimeMs"],
-            "chromaTextCount": retrieval["chromaTextCount"],
-            "chromaImageCount": rag_engine.get_chroma_image_count(),
-        },
-    }
+async def portal_chat_completions(payload: PortalChatRequest, request: Request,
+                                  user=Depends(require_current_user)) -> dict[str, Any]:
+    return await chat_service.complete(payload, user, request)
 
 
-@router.post("/portal/multimodal-chat")
+@router.post("/portal/multimodal-chat", dependencies=[Depends(uploads_disabled)])
 async def portal_multimodal_chat(
     request: Request,
     message: str = Form(default=""),
@@ -405,89 +353,18 @@ async def portal_multimodal_chat(
 
 
 @router.post("/chat/completions/stream")
-async def portal_chat_completions_stream(payload: PortalChatRequest, request: Request) -> StreamingResponse:
-    """SSE streaming endpoint for real-time token generation in text chat."""
-    req_id = getattr(request.state, "request_id", "req_stream")
-
+async def portal_chat_completions_stream(payload: PortalChatRequest, request: Request,
+                                         user=Depends(require_current_user)) -> StreamingResponse:
+    events = await chat_service.stream(payload, user, request)
     async def event_gen():
-        greeting_reply = rag_engine.detect_conversational_reply(payload.message)
-        if greeting_reply:
-            yield _sse_event(
-                "meta",
-                {
-                    "requestId": req_id,
-                    "citations": [],
-                    "relatedImages": [],
-                    "suggestedFollowUps": [
-                        "Thuật toán A* hoạt động như thế nào và điều kiện tối ưu?",
-                        "Quy trình thuật toán Contrastive Divergence (CD) huấn luyện RBM?",
-                        "How is Information or Entropy defined in decision tree learning?",
-                    ],
-                    "retrievalMeta": {
-                        "mode": "conversational_greeting",
-                        "executionTimeMs": 1,
-                        "chromaTextCount": rag_engine.get_chroma_text_count(),
-                    },
-                },
-            )
-            yield _sse_event("delta", {"text": greeting_reply})
-            yield _sse_event("done", {})
-            return
-
-        yield _sse_event("status", {"text": "Đang truy xuất ChromaDB & ngữ cảnh giáo trình..."})
-        retrieval = rag_engine.retrieve(
-            query=payload.message,
-            top_k=payload.topK,
-            knowledge_scope=payload.knowledgeScope,
-            use_parent_context=True,
-        )
-        items = retrieval["results"]
-        related_images = rag_engine.retrieve_images(
-            query=payload.message,
-            text_items=items,
-            top_k=3,
-            allowed_categories=scope_to_categories(payload.knowledgeScope),
-        )
-        citations = _format_citations(items)
-
-        yield _sse_event(
-            "meta",
-            {
-                "requestId": req_id,
-                "citations": citations,
-                "relatedImages": related_images,
-                "suggestedFollowUps": _build_follow_ups(payload.message),
-                "retrievalMeta": {
-                    "mode": retrieval["mode"],
-                    "executionTimeMs": retrieval["executionTimeMs"],
-                    "chromaTextCount": retrieval["chromaTextCount"],
-                    "chromaImageCount": rag_engine.get_chroma_image_count(),
-                },
-            },
-        )
-
-        async for token_chunk in rag_engine.stream_synthesize_answer(
-            query=payload.message,
-            retrieved_items=items,
-            conversation_history=payload.conversationHistory,
-            persona=payload.persona,
-        ):
-            yield _sse_event("delta", {"text": token_chunk})
-
-        yield _sse_event("done", {})
-
-    return StreamingResponse(
-        event_gen(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
-    )
+        async with aclosing(events):
+            async for name, data in events:
+                yield _sse_event(name, data)
+    return StreamingResponse(event_gen(), media_type="text/event-stream",
+        headers={"Cache-Control":"no-store", "X-Accel-Buffering":"no"})
 
 
-@router.post("/portal/multimodal-chat/stream")
+@router.post("/portal/multimodal-chat/stream", dependencies=[Depends(uploads_disabled)])
 async def portal_multimodal_chat_stream(
     request: Request,
     message: str = Form(default=""),
@@ -638,7 +515,7 @@ async def portal_multimodal_chat_stream(
     )
 
 
-@router.post("/retrieval/search")
+@router.post("/retrieval/search", dependencies=[Depends(require_technician)])
 async def retrieval_search(payload: RetrievalSearchRequest) -> dict[str, Any]:
     retrieval = rag_engine.retrieve(
         query=payload.query,
@@ -940,22 +817,22 @@ def submit_quiz(payload: QuizSubmitRequest) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # 2. TECHNICIAN STUDIO APIS (Analytics, Documents, Chunking, Export)
 # ---------------------------------------------------------------------------
-@router.get("/analytics/overview")
+@router.get("/analytics/overview", dependencies=[Depends(require_technician)])
 def analytics_overview() -> dict[str, Any]:
     return rag_engine.get_analytics_overview()
 
 
-@router.get("/analytics/distribution")
+@router.get("/analytics/distribution", dependencies=[Depends(require_technician)])
 def analytics_distribution() -> dict[str, Any]:
     return {"items": rag_engine.get_category_distribution()}
 
 
-@router.get("/analytics/chunk-size-histogram")
+@router.get("/analytics/chunk-size-histogram", dependencies=[Depends(require_technician)])
 def analytics_histogram() -> dict[str, Any]:
     return {"items": rag_engine.get_chunk_size_histogram()}
 
 
-@router.get("/documents")
+@router.get("/documents", dependencies=[Depends(require_technician)])
 def list_documents(
     q: str = Query(default=""),
     category: str = Query(default="ALL"),
@@ -986,7 +863,7 @@ def list_documents(
     }
 
 
-@router.get("/documents/{doc_id}/preview")
+@router.get("/documents/{doc_id}/preview", dependencies=[Depends(require_technician)])
 def preview_document(doc_id: str) -> dict[str, Any]:
     doc = rag_engine.documents_by_id.get(doc_id)
     if not doc:
@@ -1027,7 +904,7 @@ def preview_document(doc_id: str) -> dict[str, Any]:
     }
 
 
-@router.post("/documents/upload")
+@router.post("/documents/upload", dependencies=[Depends(require_technician)])
 async def upload_document(file: UploadFile = File(...)) -> dict[str, Any]:
     if not (file.filename or "").lower().endswith(".pdf"):
         raise HTTPException(status_code=415, detail="Chỉ hỗ trợ tải lên tệp PDF (.pdf).")
@@ -1046,7 +923,7 @@ async def upload_document(file: UploadFile = File(...)) -> dict[str, Any]:
     }
 
 
-@router.get("/documents/{doc_id}/chunks")
+@router.get("/documents/{doc_id}/chunks", dependencies=[Depends(require_technician)])
 def get_document_chunks(
     doc_id: str,
     page: int = Query(default=1, ge=1),
@@ -1083,7 +960,7 @@ def get_document_chunks(
     return {"items": items, "total": total, "page": page, "limit": limit}
 
 
-@router.post("/chunking/preview")
+@router.post("/chunking/preview", dependencies=[Depends(require_technician)])
 def chunking_preview(payload: ChunkingPreviewRequest) -> dict[str, Any]:
     doc = rag_engine.documents_by_id.get(payload.documentId)
     if not doc:
@@ -1206,7 +1083,7 @@ def chunking_preview(payload: ChunkingPreviewRequest) -> dict[str, Any]:
     }
 
 
-@router.post("/chunking/apply")
+@router.post("/chunking/apply", dependencies=[Depends(require_technician)])
 def chunking_apply(payload: ChunkingPreviewRequest) -> dict[str, Any]:
     preview = chunking_preview(payload)
     return {
@@ -1218,7 +1095,7 @@ def chunking_apply(payload: ChunkingPreviewRequest) -> dict[str, Any]:
     }
 
 
-@router.get("/chunks")
+@router.get("/chunks", dependencies=[Depends(require_technician)])
 def list_chunks(
     q: str = Query(default=""),
     doc_id: str = Query(default=""),
@@ -1289,21 +1166,21 @@ def list_chunks(
     return {"items": items, "total": total, "page": page, "limit": limit}
 
 
-@router.get("/export/chunks-jsonl")
+@router.get("/export/chunks-jsonl", dependencies=[Depends(require_technician)])
 def export_chunks_jsonl() -> FileResponse:
     if not CHUNKS_PATH.exists():
         raise HTTPException(status_code=404, detail="Không tìm thấy data/chunked/chunks.jsonl")
     return FileResponse(path=CHUNKS_PATH, filename="chunks.jsonl", media_type="application/x-ndjson")
 
 
-@router.get("/export/parents-jsonl")
+@router.get("/export/parents-jsonl", dependencies=[Depends(require_technician)])
 def export_parents_jsonl() -> FileResponse:
     if not PARENTS_PATH.exists():
         raise HTTPException(status_code=404, detail="Không tìm thấy data/chunked/parents.jsonl")
     return FileResponse(path=PARENTS_PATH, filename="parents.jsonl", media_type="application/x-ndjson")
 
 
-@router.get("/export/stats-json")
+@router.get("/export/stats-json", dependencies=[Depends(require_technician)])
 def export_stats_json() -> FileResponse:
     if not CHUNK_STATS_PATH.exists():
         raise HTTPException(status_code=404, detail="Không tìm thấy data/chunked/chunk_stats.json")

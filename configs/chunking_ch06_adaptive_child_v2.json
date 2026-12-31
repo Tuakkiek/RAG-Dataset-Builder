@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "experiment_id": "CH06",
+  "strategy": "adaptive_child_v2",
+  "research_name": "Hierarchy-aware Adaptive Chunking",
+  "encoding_name": "cl100k_base",
+  "min_tokens": 200,
+  "target_tokens": 500,
+  "max_tokens": 800,
+  "parent_max_tokens": 1500,
+  "child_source_overlap": 0,
+  "feature_flags": {
+    "heading_hierarchy": true,
+    "text_boundary_selection": true,
+    "structure_preservation": true,
+    "compatible_sibling_grouping": true,
+    "table_row_boundaries": true,
+    "equation_row_boundaries": true,
+    "code_logical_boundaries": true,
+    "parent_expansion": false
+  }
+}

@@ -66,3 +66,7 @@ data/01_raw/ & data/mineru/
     - UMD-PLAN
 
 ---
+
+## Application repositories after Phase6A.1
+
+This repository remains the research source/snapshot. Production backend and frontend are maintained independently in [rag-pilot-backend](https://github.com/Tuakkiek/rag-pilot-backend) and [rag-pilot-frontend](https://github.com/Tuakkiek/rag-pilot-frontend). Local preparation, file manifests, tests and Git publishing commands: [repository-split-status](docs/pilot/repository-split-status.md). Original backend/fe and research data are preserved. Current deployment uses Git, not source ZIP/SCP.
