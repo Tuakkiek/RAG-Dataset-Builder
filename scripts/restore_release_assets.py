@@ -36,17 +36,26 @@ def destination(relative: str) -> Path:
     return path
 
 
-def download(url: str, target: Path, digest: str, size: int) -> None:
+def download(base_url: str, parts: list[dict], target: Path, digest: str, size: int) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(target.name + ".download")
     actual = hashlib.sha256()
     count = 0
     try:
-        with urllib.request.urlopen(url, timeout=120) as response, temporary.open("wb") as output:
-            while chunk := response.read(CHUNK_SIZE):
-                output.write(chunk)
-                actual.update(chunk)
-                count += len(chunk)
+        with temporary.open("wb") as output:
+            for part in parts:
+                part_hash = hashlib.sha256()
+                part_count = 0
+                url = f"{base_url}/{quote(part['name'])}"
+                with urllib.request.urlopen(url, timeout=120) as response:
+                    while chunk := response.read(CHUNK_SIZE):
+                        output.write(chunk)
+                        actual.update(chunk)
+                        part_hash.update(chunk)
+                        part_count += len(chunk)
+                        count += len(chunk)
+                if part_count != part["size"] or part_hash.hexdigest() != part["sha256"]:
+                    raise ValueError(f"Checksum or size mismatch for {part['name']}")
         if count != size or actual.hexdigest() != digest:
             raise ValueError(f"Checksum or size mismatch for {target}")
         os.replace(temporary, target)
@@ -60,6 +69,10 @@ def main() -> int:
     args = parser.parse_args()
 
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8-sig"))
+    base_url = (
+        f"https://github.com/{manifest['repository']}/releases/download/"
+        f"{quote(manifest['release_tag'])}"
+    )
     groups: dict[str, list[dict]] = defaultdict(list)
     for entry in manifest["files"]:
         groups[entry["sha256"]].append(entry)
@@ -74,12 +87,8 @@ def main() -> int:
         source = next((path for path in paths if valid_file(path, digest, size)), None)
         if source is None and not args.verify_only:
             source = paths[0]
-            url = (
-                f"https://github.com/{manifest['repository']}/releases/download/"
-                f"{quote(manifest['release_tag'])}/{digest}"
-            )
             print(f"Downloading {digest} ({size} bytes)", flush=True)
-            download(url, source, digest, size)
+            download(base_url, manifest["objects"][digest]["parts"], source, digest, size)
 
         for path in paths:
             if valid_file(path, digest, size):
