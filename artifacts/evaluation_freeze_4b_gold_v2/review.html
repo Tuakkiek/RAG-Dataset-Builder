@@ -1,0 +1,13 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><title>Freeze 4B — chờ duyệt</title>
+<style>body{font:16px system-ui;max-width:1000px;margin:32px auto;padding:0 20px;line-height:1.6}td,th{border:1px solid #ccd5e1;padding:10px}table{border-collapse:collapse}code{word-break:break-all}</style>
+<h1>Bản khóa thực nghiệm 4B — chờ phê duyệt</h1>
+<p>Trạng thái: awaiting_human_approval. Chưa chạy Test; không tự phê duyệt.</p>
+<p>Payload SHA-256: <code>62495ea5044fcadd5f187f73d36e8bc93f478a12705e8788245b6fcd26001136</code></p>
+<h2>Quyết định từ Dev</h2><p>Giữ nguyên cấu hình đã đánh giá. CH05 dẫn đầu các metrics Dev và là ứng viên được đề cử; vẫn giữ đủ CH01–CH05 cho Test. Không thay đổi Gold, mapping, prompt hay thông số truy xuất.</p>
+<p>Dev source: reports/retrieval_4b_gold_v2/dev-20261205-run01</p>
+<h2>Cấu hình giữ nguyên</h2><p>Qwen3-Embedding-4B; primeintellect/bf16; 2560 chiều float32 L2. Dùng embeddings/indexes đã lưu; CPU FAISS 1.16.0, một thread, IndexFlatIP/cosine, Top-10. Sắp xếp theo score giảm dần rồi row ID tăng dần. Không hybrid/BM25/rerank/parent expansion.</p>
+<h2>Phạm vi Test</h2><p>120 câu gốc + 120 variants × 5 chiến lược = 1.200 bản ghi. Cộng 300 bản ghi Dev đã có thành 1.500. Hit@5, Recall@5, MRR@10, nDCG@10, Evidence Coverage@5 giữ nguyên.</p>
+<h2>Kế hoạch thống kê khóa trước Test</h2><table><tr><th>Nhóm</th><th>Số so sánh</th><th>CI Bonferroni</th></tr><tr><td>CH02–CH05 so với CH01 trên 5 metrics</td><td>20</td><td>99,75%</td></tr><tr><td>4B so với 0.6B, cùng chiến lược/query, trên 5 metrics</td><td>25</td><td>99,8%</td></tr></table>
+<p>Paired percentile bootstrap 10.000 lượt; seed cơ sở 20261203, seed từng contrast suy ra từ SHA-256 key; CI gốc 95%. Resample theo Question ID; đơn vị chính thức là 120 câu Test gốc. Hai family kiểm soát FWER 0,05 riêng; không tuyên bố kiểm soát chung 45 phép so sánh. Variants, VI/EN, category và origin báo bổ sung/mô tả; CH05 so với CH02 ngoài family chính chỉ báo chênh lệch mô tả.</p>
+<h2>Giới hạn đã ghi nhận</h2><ul><li>Gold V2 bulk acceptance did not independently review every question</li><li>Test includes 37 V1-origin questions and 83 new questions</li><li>API model revision, pooling and preprocessing were not independently verified</li></ul>
+<h2>Điều kiện thực hiện</h2><p>Chỉ chạy khi có freeze_manifest.approved.json do người phụ trách duyệt đúng payload hash. Mọi dữ liệu, code và kế hoạch đều được kiểm tra checksum trước/sau Test. Kết quả 0.6B được tái sử dụng; không tìm kiếm Test 0.6B mới, không gọi thêm embedding API và không tinh chỉnh sau khi xem Test.</p></html>

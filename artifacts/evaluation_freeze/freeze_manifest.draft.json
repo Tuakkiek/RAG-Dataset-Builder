@@ -1,0 +1,381 @@
+{
+  "schema_version": "evaluation_freeze_v1",
+  "status": "awaiting_human_approval",
+  "created_at_utc": "2026-12-03T09:53:52.767446+00:00",
+  "payload": {
+    "protocol": {
+      "schema_version": "retrieval_protocol_v1",
+      "metric_version": "retrieval_metrics_v1",
+      "metrics": [
+        "hit_at_5",
+        "recall_at_5",
+        "mrr_at_10",
+        "ndcg_at_10",
+        "evidence_coverage_at_5"
+      ],
+      "cutoffs": {
+        "hit": 5,
+        "recall": 5,
+        "mrr": 10,
+        "ndcg": 10,
+        "evidence_coverage": 5
+      },
+      "relevance": "binary; all source-verified intersecting Chunk IDs",
+      "coverage": "labeled_source_character_union_v1; document-separated character union",
+      "averaging": "macro per query; primary and variants reported separately",
+      "ndcg": "binary DCG/log2(rank+1); IDCG uses min(10,unique relevant IDs)",
+      "ranking": "FAISS IndexFlatIP all scores; descending float32 score then ascending embedding row ID",
+      "search_k": 10,
+      "faiss_threads": 1,
+      "faiss_version": "1.16.0",
+      "tuning": "Dev only; Test requires an explicitly approved unchanged freeze",
+      "analysis_plan": {
+        "schema_version": "centralized_analysis_v1",
+        "baseline": "CH01",
+        "primary_unit": "Gold Question ID; primary queries only",
+        "variants": "supplementary; bootstrap clusters by original Question ID",
+        "bootstrap": {
+          "replicates": 10000,
+          "seed": 20261203,
+          "confidence": 0.95,
+          "method": "paired percentile",
+          "quantile_method": "linear",
+          "batch_size": 512
+        },
+        "multiplicity": {
+          "method": "Bonferroni",
+          "comparisons": 20,
+          "scope": "4 methods x 5 metrics within each primary split"
+        },
+        "tie_epsilon": 1e-12,
+        "metric_validation_atol": 1e-12,
+        "official_metrics": [
+          "hit_at_5",
+          "recall_at_5",
+          "mrr_at_10",
+          "ndcg_at_10",
+          "evidence_coverage_at_5"
+        ],
+        "overall_score": null,
+        "selection": "Dev only; no configuration tuning after viewing Test",
+        "context_size": "sum of retrieved text characters and stored chunk token_count at k=5,10; overlap retained",
+        "latency": "not measured by retrieval_results_v1; no latency claims from comparison wall time"
+      }
+    },
+    "bundle": {
+      "schema_version": "retrieval_bundle_v1",
+      "research_eligible": true,
+      "embedding_config": {
+        "model": "Qwen/Qwen3-Embedding-0.6B",
+        "model_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+        "dimension": 1024,
+        "normalize": true,
+        "storage_dtype": "float32",
+        "inference_dtype": "float16",
+        "document_input_field": "text",
+        "document_prompt": "",
+        "query_prompt_name": "query",
+        "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:",
+        "pooling": "last_token",
+        "padding_side": "left",
+        "attention_backend": "sdpa",
+        "max_sequence_length": 32768,
+        "allow_truncation": false,
+        "seed": 42,
+        "tokenizer_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+        "model_metadata_sha256": {
+          "config.json": "f15f1d7cd6fb7356f63745a1965de0bdd1dfdd1b5728f1e38def317c84530512",
+          "config_sentence_transformers.json": "872b74fe07ff06bd8a586ac2ced7d07cc4563d8e48db2c542f9e9095682b60cb",
+          "1_Pooling/config.json": "6929cd83c5af0601401327e3eeb5319b481f0a67c383956ef2e50db909335cd0"
+        },
+        "implementation_sha256": {
+          "embedding_io.py": "74fc5eaf236113f077d4b1cef610b909288594ae61c309c72afa648bbbae96ff",
+          "embed_dataset.py": "bc692278d69f4d16c7f18a2d521fa46bd744450860f544cd4210f31d5a438ea0",
+          "embed_all_datasets.py": "f2c3925409d70f3a35ca385f612e82ed0990f9cf056c57eb71360c5e1b559a00"
+        }
+      },
+      "queries": {
+        "dev": {
+          "path": "data/embeddings/queries/dev",
+          "manifest_sha256": "bdccdda2a80127e8e431548dccec3c96f5a6c495c51b82b70cb40b3de6a02247",
+          "row_count": 30,
+          "id_field": "question_id",
+          "source_sha256": "90369be47f2b981910ed097d7dec204c3cf4fc30ab919368a4381849ef13606a"
+        },
+        "test": {
+          "path": "data/embeddings/queries/test",
+          "manifest_sha256": "d7d5df014334c9e01027a214a90a03859c571b42abb58b268203ba626b12083e",
+          "row_count": 120,
+          "id_field": "question_id",
+          "source_sha256": "dacb8cbdafe377e40f66e744449c16d881bde0cfb19c0d57d0f7cc635a05806c"
+        },
+        "dev_variants": {
+          "path": "data/embeddings/queries/dev_variants",
+          "manifest_sha256": "124573df21746ba53f8ec75a0ffe0d6907b76321ed75634f30129afeb61b3cb1",
+          "row_count": 30,
+          "id_field": "variant_id",
+          "source_sha256": "67e58357ad32b04cdb1789e995349b44bc031157cc9cc29d7a082dc19b9921d2"
+        },
+        "test_variants": {
+          "path": "data/embeddings/queries/test_variants",
+          "manifest_sha256": "2ae9a33889508817d28b863151065e0b7df309d5fb4a33f0f6ed58fa07ae6842",
+          "row_count": 120,
+          "id_field": "variant_id",
+          "source_sha256": "d3066de29decaea693599ab641be3afe71f8e63053a98aa9687112112880d442"
+        }
+      },
+      "methods": [
+        {
+          "experiment_id": "CH01",
+          "name": "fixed_512",
+          "member": "member_01",
+          "index_path": "data/indexes/fixed_512",
+          "index_manifest_sha256": "0c4845cb7e37f8590cb786b3da7270438b7379fdc13367d444bb27249b6c272a",
+          "files_sha256": {
+            "index.faiss": "7921c9657237694d39f9532c68c575f9334cdf605526f447c82b31ab2d9ed709",
+            "chunk_ids.jsonl": "c5a736b0c7c85b2cbab388b6873c025b4791a8d77291f2777f3bcf815b54f112"
+          },
+          "vector_count": 55409,
+          "dimension": 1024,
+          "labels": {
+            "dev": {
+              "path": "labels/fixed_512/dev.jsonl",
+              "sha256": "403ab06f0e5b12b8bf0aade1a097929cd3afad132f63dfc6643196637cb742f4",
+              "source_path": "data/evaluation/mappings/fixed_512_adapter/dev_mapping.jsonl",
+              "source_sha256": "9a275c75aad345f8598e8132450798df17a6892b0919b9d8861610a13796aa12",
+              "row_count": 30
+            },
+            "test": {
+              "path": "labels/fixed_512/test.jsonl",
+              "sha256": "5951334e124762014a0efd34f89f164592008ff57846fd6902edd587fef76846",
+              "source_path": "data/evaluation/mappings/fixed_512_adapter/test_mapping.jsonl",
+              "source_sha256": "17d6eb340be5d9e3e1edbac0ba3b5eb2fecbf9d0ac76158b9186a3687ff5ba4b",
+              "row_count": 120
+            },
+            "dev_variants": {
+              "path": "labels/fixed_512/dev_variants.jsonl",
+              "sha256": "bf5617dfd38dbd0de2f648ea3cd707839e7d339c7af37aed63ded5d15478a2ea",
+              "source_path": "data/evaluation/mappings/fixed_512_adapter/dev_query_variants_mapping.jsonl",
+              "source_sha256": "ec05c8834543979067513baca13a2aaae0c4f08ac041773469b77d65ac91c36a",
+              "row_count": 30
+            },
+            "test_variants": {
+              "path": "labels/fixed_512/test_variants.jsonl",
+              "sha256": "c5f3f2375c5ff260c3752cd7131064fc2cbc5234425b8a4c4e3a2dd249dfb5f2",
+              "source_path": "data/evaluation/mappings/fixed_512_adapter/test_query_variants_mapping.jsonl",
+              "source_sha256": "f2e1f3eed392d7f01ad80145be85bd1ab5146b91709f94ddc3a903ac62ab98e9",
+              "row_count": 120
+            }
+          }
+        },
+        {
+          "experiment_id": "CH02",
+          "name": "fixed_256",
+          "member": "member_02",
+          "index_path": "data/indexes/fixed_256",
+          "index_manifest_sha256": "714d315000b3e6430422a6afa9c4057aca68a7197700f4be6f1ddf7eac56d9d7",
+          "files_sha256": {
+            "index.faiss": "feea27a14cc1db11ed3c7d02b711ee655401a25cb02ba2ae4d95b3037f1b91ae",
+            "chunk_ids.jsonl": "5183429b81c38538001782795fac53f5b3286733c85459ae1b6ca81e73cb8980"
+          },
+          "vector_count": 110623,
+          "dimension": 1024,
+          "labels": {
+            "dev": {
+              "path": "labels/fixed_256/dev.jsonl",
+              "sha256": "5e90c9fce21934c2220f1b4f642b94d70ea314103f7a641c94bbe2eeebd45aa1",
+              "source_path": "data/evaluation/mappings/fixed_256/dev_mapping.jsonl",
+              "source_sha256": "6dd5233b696a674a47365b42ca297a77823ab0b8982fa4fa116cfe8f35fc3455",
+              "row_count": 30
+            },
+            "test": {
+              "path": "labels/fixed_256/test.jsonl",
+              "sha256": "448669dbed6cbbd3da9c39fbb1275b8bd6877e798cc775d529df2f58e2148a67",
+              "source_path": "data/evaluation/mappings/fixed_256/test_mapping.jsonl",
+              "source_sha256": "e8bc71803cc8e724a6ef9fc5d256833ee8ac82e6151d8f80eb4ee1d3d1720f4a",
+              "row_count": 120
+            },
+            "dev_variants": {
+              "path": "labels/fixed_256/dev_variants.jsonl",
+              "sha256": "a026a585f048b6858b162a1cbc19cd9fd3300fb1df835c85e229a8b9f03ed837",
+              "source_path": "data/evaluation/mappings/fixed_256/dev_query_variants_mapping.jsonl",
+              "source_sha256": "aefe8908c1d0db2c56c62b8f60f69dd9c59e43ddcb7d3fdd76e95ab28ba90674",
+              "row_count": 30
+            },
+            "test_variants": {
+              "path": "labels/fixed_256/test_variants.jsonl",
+              "sha256": "905f2c260fa2dfe0757eba739b52756cc2609ca34b0194bdb3151a70f799aec6",
+              "source_path": "data/evaluation/mappings/fixed_256/test_query_variants_mapping.jsonl",
+              "source_sha256": "5878570e4b2f772eadb04ae4af87ed1a8358f9867e7e126dfcfc527bb59e867b",
+              "row_count": 120
+            }
+          }
+        },
+        {
+          "experiment_id": "CH03",
+          "name": "sliding_512_64",
+          "member": "member_03",
+          "index_path": "data/indexes/sliding_512_64",
+          "index_manifest_sha256": "3651fe1e9f9aa69a51eeaf1d1eae930e3dedf1f397f1d18791c5ba916f8b5ab7",
+          "files_sha256": {
+            "index.faiss": "9266b64acdafafa73e3aeb6e0382e0d5beb798ee2baf8fd665eaf5ca16afc191",
+            "chunk_ids.jsonl": "d1eb062be711f290a3e35817036652c339fcb7fc70f7c7243a762467c5c66559"
+          },
+          "vector_count": 63234,
+          "dimension": 1024,
+          "labels": {
+            "dev": {
+              "path": "labels/sliding_512_64/dev.jsonl",
+              "sha256": "94d4219af6f66c8f0ec95f5c93f8141e508bf2fa9475bafc901e8a57b0aa6d91",
+              "source_path": "data/evaluation/mappings/sliding_512_64/dev_mapping.jsonl",
+              "source_sha256": "ea633ff0389a7f4f6ad699bd9cab21222a800245d69196588d066e93333ef3b3",
+              "row_count": 30
+            },
+            "test": {
+              "path": "labels/sliding_512_64/test.jsonl",
+              "sha256": "c7db9ce9c6a121302a886a0d9595311bd0e6618fe5f314e7554a2a3158adf300",
+              "source_path": "data/evaluation/mappings/sliding_512_64/test_mapping.jsonl",
+              "source_sha256": "6875225343d57795f2c9e59e2dd1d2d9c08fd12844af4df8c460c556b2a1880d",
+              "row_count": 120
+            },
+            "dev_variants": {
+              "path": "labels/sliding_512_64/dev_variants.jsonl",
+              "sha256": "63f5331f6a21242163128135c4b00076a893e80672c0a2ed92990a732ee31432",
+              "source_path": "data/evaluation/mappings/sliding_512_64/dev_query_variants_mapping.jsonl",
+              "source_sha256": "c8f3b5dfb7830c6573823a4f18eb37aa8c4373fbd920df385c665fce12ef22d3",
+              "row_count": 30
+            },
+            "test_variants": {
+              "path": "labels/sliding_512_64/test_variants.jsonl",
+              "sha256": "0545dbe783d7cd41e1d5af5ac8fa88f919ce21bbca6cb21a0c0545bd0ea47dd5",
+              "source_path": "data/evaluation/mappings/sliding_512_64/test_query_variants_mapping.jsonl",
+              "source_sha256": "63c77386abdd63f0fdd697d428fc4b0861068f35188271dc40c8d04972202445",
+              "row_count": 120
+            }
+          }
+        },
+        {
+          "experiment_id": "CH04",
+          "name": "recursive_512_64",
+          "member": "member_04",
+          "index_path": "data/indexes/recursive_512_64",
+          "index_manifest_sha256": "f4d275a0b76538d344c12a094d8fd0a29c201f973cc78e63867b9ac3ebf5f3ae",
+          "files_sha256": {
+            "index.faiss": "1cfc07d31420d13cb092e3cc8bfbd3cfada4334680bd361d5803ba2511355343",
+            "chunk_ids.jsonl": "b4310d911bc653c63e0e5357391df2f252e8f26b5535039547ad22e4d1b6412e"
+          },
+          "vector_count": 70585,
+          "dimension": 1024,
+          "labels": {
+            "dev": {
+              "path": "labels/recursive_512_64/dev.jsonl",
+              "sha256": "aed90e9cbcb5614267ae6684d51a08dad41c3281c1d8a4bf3b81bf0da58e5bed",
+              "source_path": "data/evaluation/mappings/recursive_512_64/dev_mapping.jsonl",
+              "source_sha256": "96142bd231e990edd953833add1b57bc85866a631f3f97c2fb435857ad4823a2",
+              "row_count": 30
+            },
+            "test": {
+              "path": "labels/recursive_512_64/test.jsonl",
+              "sha256": "56d568e333ec6b135eeffaee94c893e9000de0a5232d6cb0ddfd2953efee40fc",
+              "source_path": "data/evaluation/mappings/recursive_512_64/test_mapping.jsonl",
+              "source_sha256": "8d8f62d2434faf6460504a86c1b1ef14d0a8f578b1f106e02ec96b60a938f9ad",
+              "row_count": 120
+            },
+            "dev_variants": {
+              "path": "labels/recursive_512_64/dev_variants.jsonl",
+              "sha256": "e25fbc37b9862cfeff12982a135509687d64f4523d92a26208db7ab4545273ad",
+              "source_path": "data/evaluation/mappings/recursive_512_64/dev_query_variants_mapping.jsonl",
+              "source_sha256": "5499719cccff77fbd1920a5273d827e8d45e2708e8f29c36dfe03b7cc4ce7b16",
+              "row_count": 30
+            },
+            "test_variants": {
+              "path": "labels/recursive_512_64/test_variants.jsonl",
+              "sha256": "61ebf6d85698fc9e9852ebc55985cdb7efd03b6627552fbd10e5724ba698019c",
+              "source_path": "data/evaluation/mappings/recursive_512_64/test_query_variants_mapping.jsonl",
+              "source_sha256": "cbf693f06254cb979f6467a993ddebe13f42b45ef1674951015c9f06db76ea15",
+              "row_count": 120
+            }
+          }
+        },
+        {
+          "experiment_id": "CH05",
+          "name": "adaptive_child",
+          "member": "member_05",
+          "index_path": "data/indexes/adaptive_child",
+          "index_manifest_sha256": "081bf6090cdd2b94b20efc9f29057e1a826192383c6cc8a120a867339b8df03b",
+          "files_sha256": {
+            "index.faiss": "77fcc88caaf4848a48f2eb9a55760c13c96c9004ad67fc86e9a5735eefb63186",
+            "chunk_ids.jsonl": "77ab7160c17ca33ce858e1ca8aadf82190bfd0bcfed3c0305d9be304ba85a7a3"
+          },
+          "vector_count": 82604,
+          "dimension": 1024,
+          "labels": {
+            "dev": {
+              "path": "labels/adaptive_child/dev.jsonl",
+              "sha256": "a3fbee92b2f1cdfc500309f6dc47b5ed84890c2838ca0f36961cdd8b5f117dbf",
+              "source_path": "data/evaluation/mappings/adaptive_child/dev_mapping.jsonl",
+              "source_sha256": "36c50132fc51ba2c92cea7beed98e3d97dd4dcc6fb941332e4464209ed63fec4",
+              "row_count": 30
+            },
+            "test": {
+              "path": "labels/adaptive_child/test.jsonl",
+              "sha256": "b22512ae86f8d2c2cee8598cc04ac03cad85bbb489a8dd0533f3765e05feb351",
+              "source_path": "data/evaluation/mappings/adaptive_child/test_mapping.jsonl",
+              "source_sha256": "0174050920af09b87042f78e1fcad7ee947cdc71e55e49312d8615d412ccd733",
+              "row_count": 120
+            },
+            "dev_variants": {
+              "path": "labels/adaptive_child/dev_variants.jsonl",
+              "sha256": "65d097b7fd447b620f33cc62ea6315938e3bba8a648557d751e111c924a698d2",
+              "source_path": "data/evaluation/mappings/adaptive_child/dev_query_variants_mapping.jsonl",
+              "source_sha256": "48709b9044c507b04846c6d0bcbd7d802ae7cdaf7c5f664402ce1d4f19efeefb",
+              "row_count": 30
+            },
+            "test_variants": {
+              "path": "labels/adaptive_child/test_variants.jsonl",
+              "sha256": "6eb5a86a0470726bbfddddad52d4e2df281840f89bd075f53cd0a13636d39e4b",
+              "source_path": "data/evaluation/mappings/adaptive_child/test_query_variants_mapping.jsonl",
+              "source_sha256": "559fc65841d457730b639beb38c15890c2779ed6f0515e409e4aeb707d9e009c",
+              "row_count": 120
+            }
+          }
+        }
+      ],
+      "provenance": {
+        "index_input": {
+          "config_sha256": "6e6a1472cc3b797a5a2fb269c6ab0145237b3508306ce635ab38245699c4f683",
+          "datasets_manifest_sha256": "877ee8f0b9233e3884a989d8c2c50b13b23f5a9227b1bb43dbbf9ed805adbd58",
+          "embeddings_manifest_sha256": "69ce3aad41f1b0491c8e8945cdb6f2512e6b976d9fdb27896ae3ca5de554fa8b",
+          "model_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+          "runtime_config_sha256": "54aaf3adea66e2327dad33ab3c1d73fd91c609f88f01d304845e10bc76310b7b",
+          "embedding_config_fingerprint": "1cf8551acc5d6a9b938265f1f4ed946336f112a04c9cb0a93e60e4cc633fde03"
+        },
+        "indexes_manifest_sha256": "5969a72d56e59a5443a77d24fa51b8cdc45efa7e6c4d8a2661b5d762264c042a",
+        "mappings_manifest_sha256": "f40cc55b47ed5001c99fe58b56091893835f5d1e463a9f8e7390a521a4bc7393",
+        "release_manifest_sha256": "c1bdf33d015949125ed7bebe960e67d58b8b3d5ee2d2b568d5141800fe4f569b",
+        "gold_sha256": "1b8597b85dcb5f405edfe792975c3d77d333b1ae5a695a521486a9654dd587dd",
+        "shared_source_spans_sha256": "96677cec9e186e62f454139ae7fa0be1ac37cb4dda0fa348871b52045c19daac"
+      }
+    },
+    "code_sha256": {
+      "scripts/retrieval_metrics.py": "e765b70a32fcd950fbc9a16d167ddeb28d115625c90155a45d0d63d7c44b0e78",
+      "scripts/evaluation_protocol.py": "bea75545702c1ea1a4fb5c5ba84d9e2f663aa60fe272ed2c9f437867e557106d",
+      "scripts/evaluation_inputs.py": "e707454952c0a21aa60accf2c4ca6029fe80bb592d76b11192cc0b9f1dbfd7c6",
+      "scripts/retrieval_evaluation.py": "1a2c168c3fe04fbbbc36da15d03c5a705890d6345f59b96777d521a28a76f423",
+      "scripts/evaluate_retrieval.py": "0ace1a2db7ed34298d23c906e36671de82e7f962fe6dc6aee4e81f2283cf8c2c",
+      "scripts/prepare_evaluation_freeze.py": "78d42503f7a0442abac3295ff15cd2f5bcb3e47a3a23bb1029e569b5b8357f4a",
+      "scripts/package_all_experiments.py": "cc6f2fd44744cbf8949af1faeec780ce1af0ef8340b2d6e5e4aef3faa4eef7b4",
+      "scripts/embedding_io.py": "74fc5eaf236113f077d4b1cef610b909288594ae61c309c72afa648bbbae96ff",
+      "scripts/vector_indexing.py": "599b23599fa7a8c27e8a2ba761e4bac41d57df0d2272d6b4b56c77a3bc401a50",
+      "scripts/build_all_indexes.py": "430be418a0753881a9d64cb3ea26944d2635069ef9c8fb5bc4404b803a87b10e",
+      "scripts/comparison_statistics.py": "7760ae04d283f6d172ce28259d63f6e05ed27c9d4264f4f2f9a0a727e7afbbad",
+      "scripts/comparison_inputs.py": "34e0ddd4a55f4b54a8108c15a2c8d18d46e2f956544bec863f74f8e74b512266",
+      "scripts/comparison_report.py": "5fa6a434d9fce2ef0af78a010e97f3bce31fbacb2b409c9ca982cc4f5b11f29a",
+      "scripts/compare_experiments.py": "e0d1828b2927686a6bb93fc202b0ff08a49ec4069d1c2b868e8d1384b48ad9b0",
+      "requirements-evaluation.txt": "fbb6d6bb86c5e1c4ffb7137dd0d696452effbb6a374e81d4bb1a480f5e585ea8",
+      "notebooks/evaluate_retrieval.ipynb": "d819d4c33f6ea589e216cae89ac17bccbf048f648a994c59686ade1836950bff"
+    }
+  },
+  "payload_sha256": "84ef8bb967cefb9c0e440af1c772acf59e5c053f5648e9ac5c3109d47d11ebef",
+  "approval": null
+}

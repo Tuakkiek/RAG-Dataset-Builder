@@ -1,0 +1,168 @@
+{
+  "schema_version": "embedding_package_v1",
+  "jobs": [
+    {
+      "name": "fixed_512",
+      "experiment_id": "CH01",
+      "kind": "document",
+      "id_field": "chunk_id",
+      "row_count": 55409,
+      "source_sha256": "d8fc09cc6df99e1e9a41f9a51eb7cfd1f3d54934f6104bdbb0095a8bbfb37f57",
+      "input_path": "datasets/fixed_512/chunks.jsonl",
+      "input_sha256": "a3e47b65e6ca9b62f8e5eed858c095eb78fc90694b52f8ade63fc987311f9668",
+      "row_ids_sha256": "8d771c4025407fd3cbb3bed893c5a9520aa7f676ee871e42b6e621e57e7442a3"
+    },
+    {
+      "name": "fixed_256",
+      "experiment_id": "CH02",
+      "kind": "document",
+      "id_field": "chunk_id",
+      "row_count": 110623,
+      "source_sha256": "ff907d9c06af2b48ee5d5d1ab0a3a2dc2b2c950e1f4d3babbb4a5910f552bfbd",
+      "input_path": "datasets/fixed_256/chunks.jsonl",
+      "input_sha256": "102daa08065b20a46d09e196b405fee14bbb5de19a58ffdc7bb0708193b8dd5c",
+      "row_ids_sha256": "a402ae425ede2cfa508192dc74fb8a9c6cfce09ba5b4bbf72893f416123a2ea6"
+    },
+    {
+      "name": "sliding_512_64",
+      "experiment_id": "CH03",
+      "kind": "document",
+      "id_field": "chunk_id",
+      "row_count": 63234,
+      "source_sha256": "71ad3654e5be087fd9661875bb2d6111f6561f529069633000006adaa321d147",
+      "input_path": "datasets/sliding_512_64/chunks.jsonl",
+      "input_sha256": "450404a87abea48f79575f92e3e72d564da54d298a2340d58049a0dede823ff3",
+      "row_ids_sha256": "e40bdbe509e7e19e8b5cfb5b3f7e2697fd40143542dec4474193e24393a0eb03"
+    },
+    {
+      "name": "recursive_512_64",
+      "experiment_id": "CH04",
+      "kind": "document",
+      "id_field": "chunk_id",
+      "row_count": 70585,
+      "source_sha256": "895731e39e38e0d604d143b973b1c7d357402fde8ea492cea4fea64fa9534369",
+      "input_path": "datasets/recursive_512_64/chunks.jsonl",
+      "input_sha256": "4256d348b644e4662b818ec04c9398392d0d595e3c233398b5d5e08638ddea35",
+      "row_ids_sha256": "23b2fb47f133eb5358486c0dd946f3a67d428a227ba508a2b33e7a0cb696b5b3"
+    },
+    {
+      "name": "adaptive_child",
+      "experiment_id": "CH05",
+      "kind": "document",
+      "id_field": "chunk_id",
+      "row_count": 82604,
+      "source_sha256": "c4e609df846078fbd2d3f0c44f6a9a4e193465023c21a199c67896c8894a0917",
+      "input_path": "datasets/adaptive_child/chunks.jsonl",
+      "input_sha256": "7d42dcff7a929c2e3167612deb771bc1f7183e3f2c77f722137709d7119094ce",
+      "row_ids_sha256": "a3b6fed2ed6c75d6a9646ff35e988f2d4083fc602deeb0fc092e52b8d7422c38"
+    },
+    {
+      "name": "dev",
+      "kind": "query",
+      "id_field": "question_id",
+      "row_count": 30,
+      "source_sha256": "90369be47f2b981910ed097d7dec204c3cf4fc30ab919368a4381849ef13606a",
+      "input_path": "queries/dev.jsonl",
+      "input_sha256": "28ed760f516513ad34f3c5834a0fe08372d99e0eff27f535fbde29a5af7a83be",
+      "row_ids_sha256": "b83197bb49610cbbe4aafdf5f746fd4975b7a0871ccc7dc94e786d89254c2ac3"
+    },
+    {
+      "name": "test",
+      "kind": "query",
+      "id_field": "question_id",
+      "row_count": 120,
+      "source_sha256": "dacb8cbdafe377e40f66e744449c16d881bde0cfb19c0d57d0f7cc635a05806c",
+      "input_path": "queries/test.jsonl",
+      "input_sha256": "b6f8886d70b4abced12f0405d3b514cfd9b1521cdf02a3cc2923b3919a0bcd3b",
+      "row_ids_sha256": "864bd6b2f0e03f04a66f8ef3ce6e1793fbfa9c0a55a8a6e5a5038465723d838e"
+    },
+    {
+      "name": "dev_variants",
+      "kind": "query",
+      "id_field": "variant_id",
+      "row_count": 30,
+      "source_sha256": "67e58357ad32b04cdb1789e995349b44bc031157cc9cc29d7a082dc19b9921d2",
+      "input_path": "queries/dev_variants.jsonl",
+      "input_sha256": "1ad94e599ef8223da3c8adbd5250deb67c2efdf09527a4bc20b0e64dc4b12fbb",
+      "row_ids_sha256": "01385e045b491b4fd9114ad73267d0ff97db6782549822b03c7f83d1010491f6"
+    },
+    {
+      "name": "test_variants",
+      "kind": "query",
+      "id_field": "variant_id",
+      "row_count": 120,
+      "source_sha256": "d3066de29decaea693599ab641be3afe71f8e63053a98aa9687112112880d442",
+      "input_path": "queries/test_variants.jsonl",
+      "input_sha256": "f607d10ab63795ef6aa1349153a30a4b198b98a92162d1f5155a9c1c712059fc",
+      "row_ids_sha256": "9f0d612a77dcfdba0918cdfa18006763c75876868d6253cefca1d38c7bcd7b54"
+    }
+  ],
+  "embedding_config": {
+    "model": "Qwen/Qwen3-Embedding-0.6B",
+    "model_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+    "dimension": 1024,
+    "normalize": true,
+    "storage_dtype": "float32",
+    "inference_dtype": "float16",
+    "document_input_field": "text",
+    "document_prompt": "",
+    "query_prompt_name": "query",
+    "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:",
+    "pooling": "last_token",
+    "padding_side": "left",
+    "attention_backend": "sdpa",
+    "max_sequence_length": 32768,
+    "allow_truncation": false,
+    "seed": 42,
+    "tokenizer_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+    "model_metadata_sha256": {
+      "config.json": "f15f1d7cd6fb7356f63745a1965de0bdd1dfdd1b5728f1e38def317c84530512",
+      "config_sentence_transformers.json": "872b74fe07ff06bd8a586ac2ced7d07cc4563d8e48db2c542f9e9095682b60cb",
+      "1_Pooling/config.json": "6929cd83c5af0601401327e3eeb5319b481f0a67c383956ef2e50db909335cd0"
+    },
+    "implementation_sha256": {
+      "embedding_io.py": "74fc5eaf236113f077d4b1cef610b909288594ae61c309c72afa648bbbae96ff",
+      "embed_dataset.py": "93267f0b500cea055777cd9bc3f7dc76e3d16f9f7543aee41752ac37c552a1d0",
+      "embed_all_datasets.py": "408e3ea226ffe3290699a0ca6d91c0bdf51e5bfa09e31f6b3ff4925f66a529a2"
+    }
+  },
+  "config_fingerprint": "ba6fd88e5cbfa1a4c41c1083cf1605e31ad909ffeee2f27ce9e71578df87d945",
+  "execution": {
+    "initial_batch_size": 16,
+    "minimum_batch_size": 1,
+    "shard_size": 2048,
+    "num_gpus": 2,
+    "auto_reduce_batch_size": true,
+    "max_runtime_minutes": 600,
+    "shutdown_buffer_minutes": 30,
+    "consistency_min_cosine": 0.9999,
+    "consistency_max_abs": 0.005
+  },
+  "build_inputs": {
+    "config": "ba6fd88e5cbfa1a4c41c1083cf1605e31ad909ffeee2f27ce9e71578df87d945",
+    "catalog": "877ee8f0b9233e3884a989d8c2c50b13b23f5a9227b1bb43dbbf9ed805adbd58",
+    "mappings": "f40cc55b47ed5001c99fe58b56091893835f5d1e463a9f8e7390a521a4bc7393"
+  },
+  "files_sha256": {
+    "configs/chunking_experiments.json": "6e6a1472cc3b797a5a2fb269c6ab0145237b3508306ce635ab38245699c4f683",
+    "configs/resolved_embedding.json": "d76d47775a5d7d04c7185d36babb2acbb3c8c711057fdb4597e1c86c7e8a3510",
+    "datasets/adaptive_child/chunks.jsonl": "7d42dcff7a929c2e3167612deb771bc1f7183e3f2c77f722137709d7119094ce",
+    "datasets/fixed_256/chunks.jsonl": "102daa08065b20a46d09e196b405fee14bbb5de19a58ffdc7bb0708193b8dd5c",
+    "datasets/fixed_512/chunks.jsonl": "a3e47b65e6ca9b62f8e5eed858c095eb78fc90694b52f8ade63fc987311f9668",
+    "datasets/recursive_512_64/chunks.jsonl": "4256d348b644e4662b818ec04c9398392d0d595e3c233398b5d5e08638ddea35",
+    "datasets/sliding_512_64/chunks.jsonl": "450404a87abea48f79575f92e3e72d564da54d298a2340d58049a0dede823ff3",
+    "manifests/provenance.json": "59dd118ae546db3af873c5e30f2aa992522109778546f36b77c1381a69d5f77c",
+    "queries/dev.jsonl": "28ed760f516513ad34f3c5834a0fe08372d99e0eff27f535fbde29a5af7a83be",
+    "queries/dev_variants.jsonl": "1ad94e599ef8223da3c8adbd5250deb67c2efdf09527a4bc20b0e64dc4b12fbb",
+    "queries/test.jsonl": "b6f8886d70b4abced12f0405d3b514cfd9b1521cdf02a3cc2923b3919a0bcd3b",
+    "queries/test_variants.jsonl": "f607d10ab63795ef6aa1349153a30a4b198b98a92162d1f5155a9c1c712059fc",
+    "README.md": "085bfd0ba756c6ec6c790d26d8d626d47cc94206707764f040bf83cdb427798e",
+    "requirements-embedding.txt": "b50d97f4545d8d8a27656ac0547935bc8b608750b4fd4e61f8750d2c0c33babf",
+    "scripts/embed_all_datasets.py": "408e3ea226ffe3290699a0ca6d91c0bdf51e5bfa09e31f6b3ff4925f66a529a2",
+    "scripts/embed_dataset.py": "93267f0b500cea055777cd9bc3f7dc76e3d16f9f7543aee41752ac37c552a1d0",
+    "scripts/embed_queries.py": "100ed2bb6201b40fe4d94122647280afe384c56a10a4964bd78c602ffb677e2a",
+    "scripts/embedding_io.py": "74fc5eaf236113f077d4b1cef610b909288594ae61c309c72afa648bbbae96ff",
+    "scripts/import_embedding_artifacts.py": "6cf461aa9e177d7e547dc5d8693906126406ff8b540071ef54052723b3b240d7",
+    "scripts/prepare_embedding_package.py": "53fdc26532cc90b52045551a6a9e290cddc4daa815ff9ba5a8204d15a81fbac8"
+  }
+}

@@ -1,0 +1,109 @@
+{
+  "schema_version": "1.0",
+  "experiment_group": "chunking_comparison_v1",
+  "source": {
+    "type": "mineru",
+    "root": "data/mineru",
+    "expected_document_count": 380,
+    "registry": "data/chunked/chunk_stats.json"
+  },
+  "legacy_validation": "reports/chunking_baselines/fixed_512/validation_report.json",
+  "gold_version": "gold_eval_v1.0",
+  "chunking_tokenizer": "cl100k_base",
+  "experiments": [
+    {
+      "id": "CH01",
+      "name": "fixed_512",
+      "method": "fixed_size",
+      "chunk_size": 512,
+      "overlap": 0,
+      "reuse_existing": true,
+      "expected_chunk_count": 55409,
+      "output_dir": "data/chunking_baselines/fixed_512",
+      "evaluator": "Trưởng nhóm"
+    },
+    {
+      "id": "CH02",
+      "name": "fixed_256",
+      "method": "fixed_size",
+      "chunk_size": 256,
+      "overlap": 0,
+      "reuse_existing": false,
+      "output_dir": "data/chunking_baselines/fixed_256",
+      "evaluator": "learncnttctut"
+    },
+    {
+      "id": "CH03",
+      "name": "sliding_512_64",
+      "method": "sliding_window",
+      "chunk_size": 512,
+      "overlap": 64,
+      "reuse_existing": false,
+      "output_dir": "data/chunking_baselines/sliding_512_64",
+      "evaluator": "minhthuy70"
+    },
+    {
+      "id": "CH04",
+      "name": "recursive_512_64",
+      "method": "recursive",
+      "chunk_size": 512,
+      "overlap": 64,
+      "separators": [
+        "paragraph",
+        "line",
+        "sentence",
+        "word"
+      ],
+      "preserve_block_types": [
+        "table",
+        "equation",
+        "code"
+      ],
+      "reuse_existing": false,
+      "output_dir": "data/chunking_baselines/recursive_512_64",
+      "evaluator": "NhutCNTT"
+    },
+    {
+      "id": "CH05",
+      "name": "adaptive_child",
+      "method": "adaptive_child",
+      "soft_min_tokens": 200,
+      "target_tokens": 500,
+      "max_tokens": 800,
+      "source_chunks": "data/chunked/chunks.jsonl",
+      "parents_path": "data/chunked/parents.jsonl",
+      "reuse_existing": true,
+      "expected_chunk_count": 82604,
+      "output_dir": "data/chunking_baselines/adaptive_child",
+      "evaluator": "tzaan-sc"
+    }
+  ],
+  "embedding": {
+    "model": "Qwen/Qwen3-Embedding-0.6B",
+    "model_revision": null,
+    "dimension": 1024,
+    "normalize": true,
+    "inference_dtype": "float16",
+    "storage_dtype": "float32",
+    "document_input_field": "text"
+  },
+  "retrieval": {
+    "index_type": "IndexFlatIP",
+    "similarity": "cosine",
+    "top_k": 10,
+    "hybrid_search": false,
+    "reranking": false,
+    "parent_expansion": false
+  },
+  "evaluation": {
+    "dev_count": 30,
+    "test_count": 120,
+    "metrics": [
+      "hit_at_5",
+      "recall_at_5",
+      "mrr_at_10",
+      "ndcg_at_10",
+      "evidence_coverage_at_5"
+    ]
+  }
+}

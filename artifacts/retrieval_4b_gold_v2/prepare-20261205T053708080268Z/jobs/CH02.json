@@ -1,0 +1,71 @@
+{
+  "schema_version": "embedding_api_research_v1",
+  "name": "fixed_256",
+  "experiment_id": "CH02",
+  "source": {
+    "chunks": "data/chunking_baselines/fixed_256/chunks.jsonl",
+    "mapping": "data/indexes/fixed_256/chunk_ids.jsonl",
+    "chunk_count": 110623,
+    "sha256": "ff907d9c06af2b48ee5d5d1ab0a3a2dc2b2c950e1f4d3babbb4a5910f552bfbd",
+    "mapping_sha256": "5183429b81c38538001782795fac53f5b3286733c85459ae1b6ca81e73cb8980"
+  },
+  "embedding": {
+    "model": "Qwen/Qwen3-Embedding-4B",
+    "api_model": "qwen/qwen3-embedding-4b",
+    "provider": "openrouter",
+    "upstream": "primeintellect/bf16",
+    "model_revision": null,
+    "hf_reference_revision": "5cf2132abc99cad020ac570b19d031efec650f2b",
+    "api_revision_verified": false,
+    "api_pooling_verified": false,
+    "api_preprocessing_verified": false,
+    "reference_pooling": "last_token",
+    "dimension": 2560,
+    "normalize": true,
+    "storage_dtype": "float32",
+    "document_input_field": "text",
+    "document_prompt": "",
+    "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:",
+    "max_sequence_length": 32768,
+    "allow_truncation": false,
+    "dimensions_parameter": null,
+    "data_collection": "deny",
+    "zdr": true
+  },
+  "execution": {
+    "batch_size": 16,
+    "max_retries": 2,
+    "timeout_seconds": 30,
+    "concurrency": 1,
+    "minimum_request_interval_seconds": 1
+  },
+  "pricing": {
+    "usd_per_million_input_tokens": "0.02",
+    "checked_at_utc": "2026-12-04T14:51:32.511872+00:00",
+    "source": "https://openrouter.ai/api/v1/models/qwen/qwen3-embedding-4b/endpoints",
+    "rate_limit_rpm": null
+  },
+  "retrieval": {
+    "index_type": "IndexFlatIP",
+    "metric": "inner_product",
+    "top_k": 10,
+    "tie_break": "score_float32_desc_then_embedding_row_id_asc",
+    "hybrid_search": false,
+    "bm25": false,
+    "parent_expansion": false,
+    "reranking": false
+  },
+  "paths": {
+    "embeddings": "data/embeddings/qwen3_4b_gold_v2/fixed_256",
+    "index": "data/indexes/qwen3_4b_gold_v2/fixed_256"
+  },
+  "job": {
+    "kind": "document",
+    "name": "fixed_256",
+    "id_field": "chunk_id",
+    "phase": "embedding",
+    "preparation_path": "artifacts/retrieval_4b_gold_v2/prepare-20261205T053708080268Z",
+    "gold_release_sha256": "67695ed6472f7ad92d2c0f713d1712b3b366747accc8bb78d7daa2670a364b32",
+    "parent_source_sha256": "ff907d9c06af2b48ee5d5d1ab0a3a2dc2b2c950e1f4d3babbb4a5910f552bfbd"
+  }
+}

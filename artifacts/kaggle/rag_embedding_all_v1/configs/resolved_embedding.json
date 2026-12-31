@@ -1,0 +1,92 @@
+{
+  "embedding": {
+    "model": "Qwen/Qwen3-Embedding-0.6B",
+    "model_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+    "dimension": 1024,
+    "normalize": true,
+    "storage_dtype": "float32",
+    "inference_dtype": "float16",
+    "document_input_field": "text",
+    "document_prompt": "",
+    "query_prompt_name": "query",
+    "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:",
+    "pooling": "last_token",
+    "padding_side": "left",
+    "attention_backend": "sdpa",
+    "max_sequence_length": 32768,
+    "allow_truncation": false,
+    "seed": 42,
+    "tokenizer_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+    "model_metadata_sha256": {
+      "config.json": "f15f1d7cd6fb7356f63745a1965de0bdd1dfdd1b5728f1e38def317c84530512",
+      "config_sentence_transformers.json": "872b74fe07ff06bd8a586ac2ced7d07cc4563d8e48db2c542f9e9095682b60cb",
+      "1_Pooling/config.json": "6929cd83c5af0601401327e3eeb5319b481f0a67c383956ef2e50db909335cd0"
+    },
+    "implementation_sha256": {
+      "embedding_io.py": "74fc5eaf236113f077d4b1cef610b909288594ae61c309c72afa648bbbae96ff",
+      "embed_dataset.py": "a22d48b35481b4ebd9666b4f63427512ddb54dd4e665cae1f3bd08a7154452b2",
+      "embed_all_datasets.py": "9e9ddce84af7a818486d19442451a9e717f90b1bf7b8be3b8d948f403073bec5"
+    }
+  },
+  "execution": {
+    "initial_batch_size": 16,
+    "minimum_batch_size": 1,
+    "shard_size": 2048,
+    "num_gpus": 2,
+    "auto_reduce_batch_size": true,
+    "max_runtime_minutes": 600,
+    "shutdown_buffer_minutes": 30,
+    "consistency_min_cosine": 0.9999,
+    "consistency_max_abs": 0.005
+  },
+  "model_metadata": {
+    "config.json": {
+      "architectures": [
+        "Qwen3ForCausalLM"
+      ],
+      "attention_bias": false,
+      "attention_dropout": 0.0,
+      "bos_token_id": 151643,
+      "eos_token_id": 151643,
+      "head_dim": 128,
+      "hidden_act": "silu",
+      "hidden_size": 1024,
+      "initializer_range": 0.02,
+      "intermediate_size": 3072,
+      "max_position_embeddings": 32768,
+      "max_window_layers": 28,
+      "model_type": "qwen3",
+      "num_attention_heads": 16,
+      "num_hidden_layers": 28,
+      "num_key_value_heads": 8,
+      "rms_norm_eps": 1e-06,
+      "rope_scaling": null,
+      "rope_theta": 1000000,
+      "sliding_window": null,
+      "tie_word_embeddings": true,
+      "torch_dtype": "bfloat16",
+      "transformers_version": "4.51.3",
+      "use_cache": true,
+      "use_sliding_window": false,
+      "vocab_size": 151669
+    },
+    "config_sentence_transformers.json": {
+      "prompts": {
+        "query": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:",
+        "document": ""
+      },
+      "default_prompt_name": null,
+      "similarity_fn_name": "cosine"
+    },
+    "1_Pooling/config.json": {
+      "word_embedding_dimension": 1024,
+      "pooling_mode_cls_token": false,
+      "pooling_mode_mean_tokens": false,
+      "pooling_mode_max_tokens": false,
+      "pooling_mode_mean_sqrt_len_tokens": false,
+      "pooling_mode_weightedmean_tokens": false,
+      "pooling_mode_lasttoken": true,
+      "include_prompt": true
+    }
+  }
+}

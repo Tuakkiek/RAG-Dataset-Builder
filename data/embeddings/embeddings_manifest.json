@@ -1,0 +1,179 @@
+{
+  "schema_version": "embedding_v1",
+  "embedding_config": {
+    "model": "Qwen/Qwen3-Embedding-0.6B",
+    "model_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+    "dimension": 1024,
+    "normalize": true,
+    "storage_dtype": "float32",
+    "inference_dtype": "float16",
+    "document_input_field": "text",
+    "document_prompt": "",
+    "query_prompt_name": "query",
+    "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:",
+    "pooling": "last_token",
+    "padding_side": "left",
+    "attention_backend": "sdpa",
+    "max_sequence_length": 32768,
+    "allow_truncation": false,
+    "seed": 42,
+    "tokenizer_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+    "model_metadata_sha256": {
+      "config.json": "f15f1d7cd6fb7356f63745a1965de0bdd1dfdd1b5728f1e38def317c84530512",
+      "config_sentence_transformers.json": "872b74fe07ff06bd8a586ac2ced7d07cc4563d8e48db2c542f9e9095682b60cb",
+      "1_Pooling/config.json": "6929cd83c5af0601401327e3eeb5319b481f0a67c383956ef2e50db909335cd0"
+    },
+    "implementation_sha256": {
+      "embedding_io.py": "74fc5eaf236113f077d4b1cef610b909288594ae61c309c72afa648bbbae96ff",
+      "embed_dataset.py": "bc692278d69f4d16c7f18a2d521fa46bd744450860f544cd4210f31d5a438ea0",
+      "embed_all_datasets.py": "f2c3925409d70f3a35ca385f612e82ed0990f9cf056c57eb71360c5e1b559a00"
+    }
+  },
+  "config_fingerprint": "1cf8551acc5d6a9b938265f1f4ed946336f112a04c9cb0a93e60e4cc633fde03",
+  "artifacts": [
+    {
+      "name": "fixed_512",
+      "kind": "document",
+      "path": "fixed_512",
+      "row_count": 55409,
+      "manifest_sha256": "288d3795b5888a6f2e98b0a72950e1c10c1302720f5105747c2d63587f2e41f7",
+      "files_sha256": {
+        "embeddings.npy": "3a8602df61e0aa63ede5bb5264aa27fb5125666b96dad639d858e4d9c69fc746",
+        "chunk_ids.jsonl": "c5a736b0c7c85b2cbab388b6873c025b4791a8d77291f2777f3bcf815b54f112"
+      },
+      "source_sha256": "d8fc09cc6df99e1e9a41f9a51eb7cfd1f3d54934f6104bdbb0095a8bbfb37f57",
+      "dimension": 1024,
+      "id_mapping": "chunk_ids.jsonl",
+      "validation_status": "passed"
+    },
+    {
+      "name": "fixed_256",
+      "kind": "document",
+      "path": "fixed_256",
+      "row_count": 110623,
+      "manifest_sha256": "3fda0177cd0a629e85acd6961b8a6f253d712d07c246976689cf1c8ea92e001b",
+      "files_sha256": {
+        "embeddings.npy": "dbaf423540349273d8338ce239736c16ce9f590c91ee800b42cf4ab905688ca1",
+        "chunk_ids.jsonl": "5183429b81c38538001782795fac53f5b3286733c85459ae1b6ca81e73cb8980"
+      },
+      "source_sha256": "ff907d9c06af2b48ee5d5d1ab0a3a2dc2b2c950e1f4d3babbb4a5910f552bfbd",
+      "dimension": 1024,
+      "id_mapping": "chunk_ids.jsonl",
+      "validation_status": "passed"
+    },
+    {
+      "name": "sliding_512_64",
+      "kind": "document",
+      "path": "sliding_512_64",
+      "row_count": 63234,
+      "manifest_sha256": "1780f09b1a77ac1f0953c3b0df8bb909187d12a387509c7b655efaa18b5553db",
+      "files_sha256": {
+        "embeddings.npy": "d0e2d547266600353bcd74742d49db81b0cd60599ecbda131367ac177192946d",
+        "chunk_ids.jsonl": "d1eb062be711f290a3e35817036652c339fcb7fc70f7c7243a762467c5c66559"
+      },
+      "source_sha256": "71ad3654e5be087fd9661875bb2d6111f6561f529069633000006adaa321d147",
+      "dimension": 1024,
+      "id_mapping": "chunk_ids.jsonl",
+      "validation_status": "passed"
+    },
+    {
+      "name": "recursive_512_64",
+      "kind": "document",
+      "path": "recursive_512_64",
+      "row_count": 70585,
+      "manifest_sha256": "e6edb464c9446685946ad3230c148f458d8f1865e048c654beb63e23519c6f34",
+      "files_sha256": {
+        "embeddings.npy": "802ad733635119ddb235f114015584706d2c864dffd2322ead36d848799b0c5c",
+        "chunk_ids.jsonl": "b4310d911bc653c63e0e5357391df2f252e8f26b5535039547ad22e4d1b6412e"
+      },
+      "source_sha256": "895731e39e38e0d604d143b973b1c7d357402fde8ea492cea4fea64fa9534369",
+      "dimension": 1024,
+      "id_mapping": "chunk_ids.jsonl",
+      "validation_status": "passed"
+    },
+    {
+      "name": "adaptive_child",
+      "kind": "document",
+      "path": "adaptive_child",
+      "row_count": 82604,
+      "manifest_sha256": "6c0f0040724d12bf44f9a79c494682e80764269ed9bb0d91a149b33bafb62f87",
+      "files_sha256": {
+        "embeddings.npy": "8790fd9cc168fa682ee6ad9a7964cc13f44ce73eca9842a9afebfb7574d58e9d",
+        "chunk_ids.jsonl": "77ab7160c17ca33ce858e1ca8aadf82190bfd0bcfed3c0305d9be304ba85a7a3"
+      },
+      "source_sha256": "c4e609df846078fbd2d3f0c44f6a9a4e193465023c21a199c67896c8894a0917",
+      "dimension": 1024,
+      "id_mapping": "chunk_ids.jsonl",
+      "validation_status": "passed"
+    },
+    {
+      "name": "dev",
+      "kind": "query",
+      "path": "queries/dev",
+      "row_count": 30,
+      "manifest_sha256": "bdccdda2a80127e8e431548dccec3c96f5a6c495c51b82b70cb40b3de6a02247",
+      "files_sha256": {
+        "embeddings.npy": "e880a4500a28af287b2dbee777eeab10fdebad8d841ea1be43f990902f214841",
+        "question_ids.jsonl": "99a29746d3801ebcd7f5fce3621ce8f4aa7ac466e0540cfad0c399b89d9a357d"
+      },
+      "source_sha256": "90369be47f2b981910ed097d7dec204c3cf4fc30ab919368a4381849ef13606a",
+      "dimension": 1024,
+      "id_mapping": "question_ids.jsonl",
+      "validation_status": "passed"
+    },
+    {
+      "name": "test",
+      "kind": "query",
+      "path": "queries/test",
+      "row_count": 120,
+      "manifest_sha256": "d7d5df014334c9e01027a214a90a03859c571b42abb58b268203ba626b12083e",
+      "files_sha256": {
+        "embeddings.npy": "830b735dda0beea920ce93c686e587d01e3b9df70349a19cbb6d99a7fd50cbcd",
+        "question_ids.jsonl": "b9d441c95b533645e129d372997a59319d677a157ee6a34bb6b3f7d5176c6c5c"
+      },
+      "source_sha256": "dacb8cbdafe377e40f66e744449c16d881bde0cfb19c0d57d0f7cc635a05806c",
+      "dimension": 1024,
+      "id_mapping": "question_ids.jsonl",
+      "validation_status": "passed"
+    },
+    {
+      "name": "dev_variants",
+      "kind": "query",
+      "path": "queries/dev_variants",
+      "row_count": 30,
+      "manifest_sha256": "124573df21746ba53f8ec75a0ffe0d6907b76321ed75634f30129afeb61b3cb1",
+      "files_sha256": {
+        "embeddings.npy": "b8b96db062576c94b388fc274e2275ef65a8f9c5a9999dd94dfdc3f9890d0268",
+        "question_ids.jsonl": "af8c5c3ae33e11ab27dea5398dee0a64540a1d53c43596ca40e05db857c35c13"
+      },
+      "source_sha256": "67e58357ad32b04cdb1789e995349b44bc031157cc9cc29d7a082dc19b9921d2",
+      "dimension": 1024,
+      "id_mapping": "question_ids.jsonl",
+      "validation_status": "passed"
+    },
+    {
+      "name": "test_variants",
+      "kind": "query",
+      "path": "queries/test_variants",
+      "row_count": 120,
+      "manifest_sha256": "2ae9a33889508817d28b863151065e0b7df309d5fb4a33f0f6ed58fa07ae6842",
+      "files_sha256": {
+        "embeddings.npy": "5dc4f4fdb40abd32efcea2a3a9cf94c5800221b8e672b410960e901fe24f7eb0",
+        "question_ids.jsonl": "381b79dd15ed0713805265cbbac09a7d5e68b7b726fe4035f419e59f40659bd6"
+      },
+      "source_sha256": "d3066de29decaea693599ab641be3afe71f8e63053a98aa9687112112880d442",
+      "dimension": 1024,
+      "id_mapping": "question_ids.jsonl",
+      "validation_status": "passed"
+    }
+  ],
+  "ready_for_task04": true,
+  "validation_status": "passed",
+  "document_count": 5,
+  "query_splits": [
+    "dev",
+    "test",
+    "dev_variants",
+    "test_variants"
+  ]
+}

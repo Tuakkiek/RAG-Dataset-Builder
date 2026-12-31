@@ -1,0 +1,76 @@
+{
+  "schema_version": "faiss_index_v1",
+  "status": "complete",
+  "validation_status": "passed",
+  "input_binding": {
+    "experiment_id": "CH05",
+    "name": "adaptive_child",
+    "source_sha256": "c4e609df846078fbd2d3f0c44f6a9a4e193465023c21a199c67896c8894a0917",
+    "embedding_manifest_sha256": "6c0f0040724d12bf44f9a79c494682e80764269ed9bb0d91a149b33bafb62f87",
+    "embeddings_sha256": "8790fd9cc168fa682ee6ad9a7964cc13f44ce73eca9842a9afebfb7574d58e9d",
+    "input_sha256": "7d42dcff7a929c2e3167612deb771bc1f7183e3f2c77f722137709d7119094ce",
+    "ids_sha256": "77ab7160c17ca33ce858e1ca8aadf82190bfd0bcfed3c0305d9be304ba85a7a3",
+    "row_ids_sha256": "a3b6fed2ed6c75d6a9646ff35e988f2d4083fc602deeb0fc092e52b8d7422c38",
+    "config_fingerprint": "1cf8551acc5d6a9b938265f1f4ed946336f112a04c9cb0a93e60e4cc633fde03",
+    "dimension": 1024,
+    "vector_count": 82604,
+    "index_config": {
+      "index_type": "IndexFlatIP",
+      "metric": "inner_product",
+      "similarity": "cosine",
+      "normalize_on_add": false,
+      "vector_dtype": "float32",
+      "id_policy": "implicit_zero_based_embedding_row"
+    }
+  },
+  "input_fingerprint": "5eb537f346ce6d2c4d43c6ad1589b95aec03022ef022c43790f9ef7ea9a5b5fb",
+  "embedding_config": {
+    "model": "Qwen/Qwen3-Embedding-0.6B",
+    "model_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+    "dimension": 1024,
+    "normalize": true,
+    "storage_dtype": "float32",
+    "inference_dtype": "float16",
+    "document_input_field": "text",
+    "document_prompt": "",
+    "query_prompt_name": "query",
+    "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:",
+    "pooling": "last_token",
+    "padding_side": "left",
+    "attention_backend": "sdpa",
+    "max_sequence_length": 32768,
+    "allow_truncation": false,
+    "seed": 42,
+    "tokenizer_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+    "model_metadata_sha256": {
+      "config.json": "f15f1d7cd6fb7356f63745a1965de0bdd1dfdd1b5728f1e38def317c84530512",
+      "config_sentence_transformers.json": "872b74fe07ff06bd8a586ac2ced7d07cc4563d8e48db2c542f9e9095682b60cb",
+      "1_Pooling/config.json": "6929cd83c5af0601401327e3eeb5319b481f0a67c383956ef2e50db909335cd0"
+    },
+    "implementation_sha256": {
+      "embedding_io.py": "74fc5eaf236113f077d4b1cef610b909288594ae61c309c72afa648bbbae96ff",
+      "embed_dataset.py": "bc692278d69f4d16c7f18a2d521fa46bd744450860f544cd4210f31d5a438ea0",
+      "embed_all_datasets.py": "f2c3925409d70f3a35ca385f612e82ed0990f9cf056c57eb71360c5e1b559a00"
+    }
+  },
+  "files_sha256": {
+    "index.faiss": "77fcc88caaf4848a48f2eb9a55760c13c96c9004ad67fc86e9a5735eefb63186",
+    "chunk_ids.jsonl": "77ab7160c17ca33ce858e1ca8aadf82190bfd0bcfed3c0305d9be304ba85a7a3"
+  },
+  "runtime": {
+    "faiss": "1.16.0",
+    "numpy": "2.5.3",
+    "engine_sha256": "599b23599fa7a8c27e8a2ba761e4bac41d57df0d2272d6b4b56c77a3bc401a50"
+  },
+  "build_seconds": 1.9646608000002743,
+  "validation": {
+    "status": "passed",
+    "vector_count": 82604,
+    "dimension": 1024,
+    "all_vectors_reconstructed_exactly": true,
+    "row_order_preserved": true,
+    "search_smoke_probes": 3,
+    "search_score_atol": 1e-05,
+    "checksums_verified": true
+  }
+}

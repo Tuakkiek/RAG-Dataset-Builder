@@ -1,0 +1,43 @@
+{
+  "version": "gold_eval_v1.0",
+  "date": "2026-12-02",
+  "status": "frozen",
+  "gold_sha256": "1b8597b85dcb5f405edfe792975c3d77d333b1ae5a695a521486a9654dd587dd",
+  "files_sha256": {
+    "data/evaluation/gold/01_sach.jsonl": "4f25c6aa46028a96fa8093b8101ca34cfaf7482b2dc863f008b6e78d1366b043",
+    "data/evaluation/gold/02_giao-trinh.jsonl": "84c4f638d75bc6f30b00ee73ebefc1c4994ac3a0ba7fb3574bbbbadcfd91e139",
+    "data/evaluation/gold/03_bai-bao-khoa-hoc.jsonl": "cbde651234252d5054405f50e3ef62f67a64032f4c59c674ee910fc4ffe8fad1",
+    "data/evaluation/gold/04_luan-van-do-an.jsonl": "b4c36b024bcca69e295022941f148d06fb461758b69b2e87c1508a6a75c234ff",
+    "data/evaluation/gold/05_bao-cao-ky-thuat.jsonl": "b8fcafe98a3069f3248e03b6286be46dba901e2384edd828ccef4c2f7fd944bc",
+    "data/evaluation/gold/06_slide-bai-giang.jsonl": "02d05d73c499fbc3103dc9d627449079fca54b67032ac5229b3505c0723d9de1",
+    "data/evaluation/gold/07_tai-lieu-hoc-tap-notes.jsonl": "cd4cade1736461b14336a4e62afb4ab20cdf56c79a662ada2979c62cc6992e7a",
+    "data/evaluation/gold/08_tai-lieu-huong-dan-guides.jsonl": "05f3b64f19bb2221a577770772204bf60af2425f6ca4d58a474da30eb85d59fa",
+    "data/evaluation/gold/09_tai-lieu-dai-hoc-quoc-te.jsonl": "c0281dd9d4735e1d2fdc3f8be77c16feeb666b2c5f5b98ac7fb9d3ee90e39830",
+    "data/evaluation/processed/gold_eval_150.jsonl": "1b8597b85dcb5f405edfe792975c3d77d333b1ae5a695a521486a9654dd587dd",
+    "data/evaluation/processed/query_variants_150.jsonl": "013fc71d6d819a10da710c550c23a9247f3a5a11b4f828c5affd5357eb7c2655",
+    "data/evaluation/processed/validation_report.json": "63811f1295006b5fd98ada1ffa6f5d0a2b585729e82239a1e0dd9483568301d6",
+    "data/evaluation/splits/dev_30.jsonl": "90369be47f2b981910ed097d7dec204c3cf4fc30ab919368a4381849ef13606a",
+    "data/evaluation/splits/dev_query_variants.jsonl": "67e58357ad32b04cdb1789e995349b44bc031157cc9cc29d7a082dc19b9921d2",
+    "data/evaluation/splits/split_manifest.json": "105005b76178adea15da1bed4a49050a14b6d90c7425d4bcb0032fa0843160fc",
+    "data/evaluation/splits/test_120.jsonl": "dacb8cbdafe377e40f66e744449c16d881bde0cfb19c0d57d0f7cc635a05806c",
+    "data/evaluation/splits/test_query_variants.jsonl": "d3066de29decaea693599ab641be3afe71f8e63053a98aa9687112112880d442",
+    "reports/gold_evidence_review/finalization/original_split_artifacts/split_manifest.json": "92d7128bb242a177b11a46ccc78480d3dbf8927167c51b2c8b104a3139e7b1b0",
+    "reports/gold_evidence_review/finalization/original_split_artifacts/split_gold_eval.py": "c6fa9a9c11337de09b7f760e93b237bde5616d499f0d2c83743cd8b0ec3566bb",
+    "scripts/prepare_gold_eval.py": "9039b315fba122473d03e04d737a3b982fe8381a09944beb6333c452d10c9912",
+    "scripts/split_gold_eval.py": "f13212414f0dbb27d837aa5cd18a0f7a703207ba1984822286cb3f1b1a19eaee",
+    "scripts/finalize_gold_eval.py": "9830c93e3d29a559050c8eabed4144a854205f87a5716b1b5ccb35aa89290b0c",
+    "scripts/test_gold_evidence_review.py": "90d93d821dda5d1634cb49c873ca10aba726a646369017fdb7ab3fc5be95b6ac",
+    "scripts/test_gold_finalization.py": "deddc365a23c510bb9f4b94de027d40d65871d35a926615d7b1a73753be6e519"
+  },
+  "external_source_pdf": {
+    "path": "TLieu-timthem/09_tai-lieu-dai-hoc-quoc-te/uc-berkeley/EN_UM_UCB_000_lec01.pdf",
+    "sha256": "46aaed14f6d91ea78190b0e147125e014479e53f55d2f0b2dbb694e62841410a"
+  },
+  "limitations": [
+    "Question-level split; one source document is shared by Dev/Test. Not a document holdout.",
+    "Original near-duplicate grouping is lexical (SequenceMatcher >= 0.88) and shared-label based.",
+    "Source GOLD-01-017 contains an incorrect equality sign; quotations retain it, corrected answer/rubric explicitly reject equivalence."
+  ],
+  "validation_errors": 0,
+  "validation_warnings": 0
+}

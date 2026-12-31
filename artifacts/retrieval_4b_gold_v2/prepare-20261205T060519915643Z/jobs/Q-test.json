@@ -1,0 +1,69 @@
+{
+  "schema_version": "embedding_api_research_v1",
+  "name": "test",
+  "experiment_id": "QUERY",
+  "source": {
+    "chunks": "artifacts/retrieval_4b_gold_v2/prepare-20261205T060519915643Z/sources/test.jsonl",
+    "mapping": "artifacts/retrieval_4b_gold_v2/prepare-20261205T060519915643Z/sources/test-ids.jsonl",
+    "chunk_count": 120,
+    "sha256": "f385f22ed256232f57b815b7e7badb2a33541b3cc5e90a4c4cdbbd92eb9e7d52",
+    "mapping_sha256": "3da6292f04421fea1d0141208e64559a98c0b8c597515624f51fdfe4589c8a6d"
+  },
+  "embedding": {
+    "model": "Qwen/Qwen3-Embedding-4B",
+    "api_model": "qwen/qwen3-embedding-4b",
+    "provider": "openrouter",
+    "upstream": "primeintellect/bf16",
+    "model_revision": null,
+    "hf_reference_revision": "5cf2132abc99cad020ac570b19d031efec650f2b",
+    "api_revision_verified": false,
+    "api_pooling_verified": false,
+    "api_preprocessing_verified": false,
+    "reference_pooling": "last_token",
+    "dimension": 2560,
+    "normalize": true,
+    "storage_dtype": "float32",
+    "document_input_field": "text",
+    "document_prompt": "",
+    "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:",
+    "max_sequence_length": 32768,
+    "allow_truncation": false,
+    "dimensions_parameter": null,
+    "data_collection": "deny",
+    "zdr": true
+  },
+  "execution": {
+    "batch_size": 16,
+    "max_retries": 2,
+    "timeout_seconds": 30,
+    "concurrency": 1,
+    "minimum_request_interval_seconds": 1
+  },
+  "pricing": {
+    "usd_per_million_input_tokens": "0.02",
+    "checked_at_utc": "2026-12-04T14:51:32.511872+00:00",
+    "source": "https://openrouter.ai/api/v1/models/qwen/qwen3-embedding-4b/endpoints",
+    "rate_limit_rpm": null
+  },
+  "retrieval": {
+    "index_type": "IndexFlatIP",
+    "metric": "inner_product",
+    "top_k": 10,
+    "tie_break": "score_float32_desc_then_embedding_row_id_asc",
+    "hybrid_search": false,
+    "bm25": false,
+    "parent_expansion": false,
+    "reranking": false
+  },
+  "paths": {
+    "embeddings": "data/embeddings/qwen3_4b_gold_v2/queries/test"
+  },
+  "job": {
+    "kind": "query",
+    "name": "test",
+    "id_field": "question_id",
+    "phase": "embedding",
+    "preparation_path": "artifacts/retrieval_4b_gold_v2/prepare-20261205T060519915643Z",
+    "gold_release_sha256": "67695ed6472f7ad92d2c0f713d1712b3b366747accc8bb78d7daa2670a364b32"
+  }
+}

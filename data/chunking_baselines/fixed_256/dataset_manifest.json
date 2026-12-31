@@ -1,0 +1,64 @@
+{
+  "experiment_id": "CH02",
+  "name": "fixed_256",
+  "method": "fixed_size",
+  "config": {
+    "id": "CH02",
+    "name": "fixed_256",
+    "method": "fixed_size",
+    "chunk_size": 256,
+    "overlap": 0,
+    "reuse_existing": false,
+    "output_dir": "data/chunking_baselines/fixed_256",
+    "evaluator": "learncnttctut"
+  },
+  "tokenizer": "cl100k_base",
+  "chunks_path": "data/chunking_baselines/fixed_256/chunks.jsonl",
+  "documents_path": "data/chunking_baselines/fixed_256/documents.jsonl",
+  "stats_path": "data/chunking_baselines/fixed_256/chunk_stats.json",
+  "document_count": 380,
+  "chunk_count": 110623,
+  "sha256": "ff907d9c06af2b48ee5d5d1ab0a3a2dc2b2c950e1f4d3babbb4a5910f552bfbd",
+  "files_sha256": {
+    "chunks.jsonl": "ff907d9c06af2b48ee5d5d1ab0a3a2dc2b2c950e1f4d3babbb4a5910f552bfbd",
+    "documents.jsonl": "1a99beb749aa6580b4d73b6350238d8a8ce3963ad14f4e7e0d2e902f8cef7775",
+    "errors.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "chunk_stats.json": "9f2957289c381cf4b3f01ad3d3572f840b0c6ea0f5456eb0b811ca5ee3aa76f6"
+  },
+  "source_inventory_sha256": "41079d6725633c672e076b0ead68259103bac66028dd9cf4f7e8f2e25cd095c9",
+  "configuration_sha256": "80102d773f89d48d910b1c98758d30e3752038e44ead97cf22d6d21bb746418f",
+  "schema_version": 1,
+  "chunk_schema": "baseline-source-spans-v1",
+  "offset_capabilities": {
+    "canonical_char": true,
+    "source_token": true,
+    "source_blocks": true,
+    "page_index_base": 0,
+    "interval": "[start,end)"
+  },
+  "provenance": "Built directly from normalized MinerU source documents",
+  "runtime": {
+    "python": "3.13.14",
+    "tiktoken": "0.14.0",
+    "builder_sha256": "0e7a37c2b60bcc1f248b44cd1a27359de45d1a68ac32fd52532479fd6621fac3",
+    "strategy_sha256": "edd264dd79a62982f13ac8eaed5c8994fdae2387e28e7d460bd58a62b1eb0e21",
+    "report_sha256": "c6a66ede7e6b92be4ab086b9c2947caa3383858a74ea2162370fd378751e0c34",
+    "normalizer_sha256": "2f8e58ff23974b866cc6fcc791b0ab0c31acddfbafbba5e192e22918b329e9f0",
+    "canonical_builder_sha256": "860b2079b7614a291d3d4a33012a7cfab2ca2abb67ea601cc4b1a662fa8d1998"
+  },
+  "token_statistics": {
+    "min": 1,
+    "max": 256,
+    "mean": 255.54881,
+    "median": 256,
+    "stddev": 8.682208,
+    "p25": 256,
+    "p75": 256,
+    "p90": 256,
+    "p95": 256,
+    "p99": 256
+  },
+  "embedding_input_field": "text",
+  "build_status": "built",
+  "validation_status": "passed"
+}

@@ -1,0 +1,126 @@
+{
+  "status": "awaiting_human_approval",
+  "payload_sha256": "62495ea5044fcadd5f187f73d36e8bc93f478a12705e8788245b6fcd26001136",
+  "dev_review": {
+    "dev_directory": "reports/retrieval_4b_gold_v2/dev-20261205-run01",
+    "dev_audit_sha256": "0af53ca64e980408a009209b8004ee09bb4da04184dfeca3799b3c124194c6d6",
+    "observed_metric_leaders": {
+      "primary": {
+        "hit_at_5": [
+          "CH05"
+        ],
+        "recall_at_5": [
+          "CH05"
+        ],
+        "mrr_at_10": [
+          "CH05"
+        ],
+        "ndcg_at_10": [
+          "CH05"
+        ],
+        "evidence_coverage_at_5": [
+          "CH05"
+        ]
+      },
+      "variants": {
+        "hit_at_5": [
+          "CH05"
+        ],
+        "recall_at_5": [
+          "CH05"
+        ],
+        "mrr_at_10": [
+          "CH05"
+        ],
+        "ndcg_at_10": [
+          "CH05"
+        ],
+        "evidence_coverage_at_5": [
+          "CH05"
+        ]
+      }
+    },
+    "nominated_candidate": "CH05",
+    "nomination_basis": "Observed Dev metrics only; no Test results consulted",
+    "configuration_decision": "Retain the exact evaluated dense configuration for all five methods; no tuning change",
+    "methods_retained": [
+      "CH01",
+      "CH02",
+      "CH03",
+      "CH04",
+      "CH05"
+    ],
+    "statistical_superiority_claim": false,
+    "test_evaluation_executed": false
+  },
+  "analysis_plan": {
+    "schema": "retrieval_4b_analysis_v1",
+    "formal_population": "120 original Gold V2 Test questions",
+    "primary_unit": "Original Question ID; pair the same question before resampling",
+    "metrics": [
+      "hit_at_5",
+      "recall_at_5",
+      "mrr_at_10",
+      "ndcg_at_10",
+      "evidence_coverage_at_5"
+    ],
+    "overall_score": null,
+    "bootstrap": {
+      "replicates": 10000,
+      "seed": 20261203,
+      "confidence": 0.95,
+      "method": "paired percentile",
+      "quantile_method": "linear",
+      "batch_size": 512
+    },
+    "within_4b": {
+      "engine": "comparison_statistics.compare_records",
+      "baseline": "CH01",
+      "candidates": [
+        "CH02",
+        "CH03",
+        "CH04",
+        "CH05"
+      ],
+      "comparisons": 20,
+      "correction": "Bonferroni",
+      "familywise_alpha": 0.05,
+      "adjusted_confidence": 0.9975
+    },
+    "cross_model": {
+      "engine": "comparison_statistics_4b.compare_models",
+      "reference": "Qwen3-Embedding-0.6B",
+      "candidate": "Qwen3-Embedding-4B",
+      "methods": [
+        "CH01",
+        "CH02",
+        "CH03",
+        "CH04",
+        "CH05"
+      ],
+      "comparisons": 25,
+      "correction": "Bonferroni",
+      "familywise_alpha": 0.05,
+      "adjusted_confidence": 0.998,
+      "seed_key": "model_upgrade:{experiment_id}:primary:{metric}"
+    },
+    "family_scope": "FWER 0.05 separately for each predeclared family; no joint 45-comparison significance claim",
+    "direction": "Candidate minus reference; positive is better for all five metrics",
+    "significance": "Declare evidence only when the multiplicity-adjusted CI excludes zero; retain all comparisons",
+    "secondary_ch05_vs_ch02": "Absolute/relative differences only; no additional confirmatory hypothesis family",
+    "variants": "Supplementary; pair by original Question ID; no confirmatory superiority claims",
+    "languages_categories_origins": "Descriptive only; report VI/EN, categories, new_v2 and V1-origin groups",
+    "tuning": "Dev only; all five methods retained; no configuration or Gold changes after Test",
+    "caveats": [
+      "Gold V2 bulk acceptance did not independently review every question",
+      "Test includes 37 V1-origin questions and 83 new questions",
+      "API model revision, pooling and preprocessing were not independently verified"
+    ],
+    "latency": "Full frozen rank_query, one CPU thread, one pass; includes sort/validation; no API query latency claim",
+    "resources": "Separate measured values, estimates, restart segments and cumulative process peaks"
+  },
+  "expected_test_records": 1200,
+  "expected_total_records": 1500,
+  "test_evaluation_executed": false,
+  "additional_api_inference_requests": 0
+}

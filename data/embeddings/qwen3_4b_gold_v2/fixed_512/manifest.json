@@ -1,0 +1,62 @@
+{
+  "schema_version": "embedding_v1",
+  "status": "complete",
+  "validation_status": "passed",
+  "kind": "document",
+  "fixture": false,
+  "implementation_sha256": {
+    "scripts/embed_qwen3_4b.py": "21dfc0501b9c679385146bfe9f4713dcd814cacc9ee4d780f8d31e6e19404545",
+    "backend/openrouter_embedding.py": "ca27c9f6fd020e8cc1d570a6864dbefefed0e2be4213fb460dd2e1f6dcf8ffbd",
+    "scripts/retrieval_4b_pipeline.py": "6c9c70064c01ec50f7defe4f0786709572211fc8202e307be86865634195b51e"
+  },
+  "id_field": "chunk_id",
+  "ids_file": "chunk_ids.jsonl",
+  "name": "fixed_512",
+  "experiment_id": "CH01",
+  "row_count": 55409,
+  "dimension": 2560,
+  "storage_dtype": "float32",
+  "normalization": "L2",
+  "source_sha256": "d8fc09cc6df99e1e9a41f9a51eb7cfd1f3d54934f6104bdbb0095a8bbfb37f57",
+  "input_sha256": "a3e47b65e6ca9b62f8e5eed858c095eb78fc90694b52f8ade63fc987311f9668",
+  "row_ids_sha256": "8d771c4025407fd3cbb3bed893c5a9520aa7f676ee871e42b6e621e57e7442a3",
+  "embedding_config": {
+    "model": "Qwen/Qwen3-Embedding-4B",
+    "api_model": "qwen/qwen3-embedding-4b",
+    "provider": "openrouter",
+    "upstream": "primeintellect/bf16",
+    "model_revision": null,
+    "hf_reference_revision": "5cf2132abc99cad020ac570b19d031efec650f2b",
+    "api_revision_verified": false,
+    "api_pooling_verified": false,
+    "api_preprocessing_verified": false,
+    "reference_pooling": "last_token",
+    "dimension": 2560,
+    "normalize": true,
+    "storage_dtype": "float32",
+    "document_input_field": "text",
+    "document_prompt": "",
+    "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:",
+    "max_sequence_length": 32768,
+    "allow_truncation": false,
+    "dimensions_parameter": null,
+    "data_collection": "deny",
+    "zdr": true
+  },
+  "config_fingerprint": "f596fc3fa489c60359144c91c6d193ecf5dcc58f71710c2c71a6c286a7c1b55e",
+  "files_sha256": {
+    "embeddings.npy": "318f44384a111b0be0aa5882f681876fbf811c9a17f3b7697b28b28f000abe66",
+    "chunk_ids.jsonl": "c5a736b0c7c85b2cbab388b6873c025b4791a8d77291f2777f3bcf815b54f112"
+  },
+  "api_provenance": {
+    "provider": "openrouter",
+    "model": "qwen/qwen3-embedding-4b",
+    "upstream": "primeintellect/bf16",
+    "execution_mode": "live",
+    "upstream_revision": null,
+    "approval_sha256": "1c5cdb45218d0f7abcc079bb0174a87fc657a324c98919cb21d67be3a1bf68e7",
+    "attempts": 440,
+    "reported_tokens": 26683652,
+    "reserved_tokens": 26683652
+  }
+}

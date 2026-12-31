@@ -1,0 +1,1 @@
+Private embedding input package. Import notebooks/embed_all_datasets.ipynb from the repository, add this folder or its ZIP as Kaggle Input, select T4 x2, then Save & Run All. All paths are package-relative. Resume accepts a previous run containing run_manifest.json. Document input is original text only.

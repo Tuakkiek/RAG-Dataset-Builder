@@ -1,0 +1,71 @@
+{
+  "schema_version": "embedding_api_research_v1",
+  "name": "adaptive_child",
+  "experiment_id": "CH05",
+  "source": {
+    "chunks": "data/chunked/chunks.jsonl",
+    "mapping": "data/indexes/adaptive_child/chunk_ids.jsonl",
+    "chunk_count": 82604,
+    "sha256": "c4e609df846078fbd2d3f0c44f6a9a4e193465023c21a199c67896c8894a0917",
+    "mapping_sha256": "77ab7160c17ca33ce858e1ca8aadf82190bfd0bcfed3c0305d9be304ba85a7a3"
+  },
+  "embedding": {
+    "model": "Qwen/Qwen3-Embedding-4B",
+    "api_model": "qwen/qwen3-embedding-4b",
+    "provider": "openrouter",
+    "upstream": "primeintellect/bf16",
+    "model_revision": null,
+    "hf_reference_revision": "5cf2132abc99cad020ac570b19d031efec650f2b",
+    "api_revision_verified": false,
+    "api_pooling_verified": false,
+    "api_preprocessing_verified": false,
+    "reference_pooling": "last_token",
+    "dimension": 2560,
+    "normalize": true,
+    "storage_dtype": "float32",
+    "document_input_field": "text",
+    "document_prompt": "",
+    "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:",
+    "max_sequence_length": 32768,
+    "allow_truncation": false,
+    "dimensions_parameter": null,
+    "data_collection": "deny",
+    "zdr": true
+  },
+  "execution": {
+    "batch_size": 128,
+    "max_retries": 2,
+    "timeout_seconds": 60,
+    "concurrency": 1,
+    "minimum_request_interval_seconds": 1
+  },
+  "pricing": {
+    "usd_per_million_input_tokens": "0.02",
+    "checked_at_utc": "2026-12-04T14:51:32.511872+00:00",
+    "source": "https://openrouter.ai/api/v1/models/qwen/qwen3-embedding-4b/endpoints",
+    "rate_limit_rpm": null
+  },
+  "retrieval": {
+    "index_type": "IndexFlatIP",
+    "metric": "inner_product",
+    "top_k": 10,
+    "tie_break": "score_float32_desc_then_embedding_row_id_asc",
+    "hybrid_search": false,
+    "bm25": false,
+    "parent_expansion": false,
+    "reranking": false
+  },
+  "paths": {
+    "embeddings": "data/embeddings/qwen3_4b_gold_v2/adaptive_child",
+    "index": "data/indexes/qwen3_4b_gold_v2/adaptive_child"
+  },
+  "job": {
+    "kind": "document",
+    "name": "adaptive_child",
+    "id_field": "chunk_id",
+    "phase": "embedding",
+    "preparation_path": "artifacts/retrieval_4b_gold_v2/prepare-20261205T060519915643Z",
+    "gold_release_sha256": "67695ed6472f7ad92d2c0f713d1712b3b366747accc8bb78d7daa2670a364b32",
+    "parent_source_sha256": "c4e609df846078fbd2d3f0c44f6a9a4e193465023c21a199c67896c8894a0917"
+  }
+}

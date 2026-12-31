@@ -1,0 +1,62 @@
+{
+  "schema_version": "embedding_v1",
+  "status": "complete",
+  "validation_status": "passed",
+  "name": "test_variants",
+  "kind": "query",
+  "experiment_id": null,
+  "input_sha256": "c28ccd8f1d40c19ce90fbb9850d81028683d0b8dba81d2964d3b1f82f6a3c7e2",
+  "source_sha256": "978606cc20511a35834e990f08a71f28fa12d4275513aedd20325f1535b4e599",
+  "row_count": 120,
+  "id_field": "variant_id",
+  "ids_file": "question_ids.jsonl",
+  "row_ids_sha256": "5ba38b178d257055f817b85488ce2952abcb2b7624fbe9f27f6cc4ad77777ee6",
+  "dimension": 1024,
+  "storage_dtype": "float32",
+  "normalization": "L2",
+  "norm_atol": 0.0001,
+  "embedding_config": {
+    "model": "Qwen/Qwen3-Embedding-0.6B",
+    "model_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+    "dimension": 1024,
+    "normalize": true,
+    "storage_dtype": "float32",
+    "inference_dtype": "float16",
+    "document_input_field": "text",
+    "document_prompt": "",
+    "query_prompt_name": "query",
+    "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:",
+    "pooling": "last_token",
+    "padding_side": "left",
+    "attention_backend": "sdpa",
+    "max_sequence_length": 32768,
+    "allow_truncation": false,
+    "seed": 42,
+    "tokenizer_revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+    "model_metadata_sha256": {
+      "config.json": "f15f1d7cd6fb7356f63745a1965de0bdd1dfdd1b5728f1e38def317c84530512",
+      "config_sentence_transformers.json": "872b74fe07ff06bd8a586ac2ced7d07cc4563d8e48db2c542f9e9095682b60cb",
+      "1_Pooling/config.json": "6929cd83c5af0601401327e3eeb5319b481f0a67c383956ef2e50db909335cd0"
+    },
+    "implementation_sha256": {
+      "embedding_io.py": "74fc5eaf236113f077d4b1cef610b909288594ae61c309c72afa648bbbae96ff",
+      "embed_dataset.py": "bc692278d69f4d16c7f18a2d521fa46bd744450860f544cd4210f31d5a438ea0",
+      "embed_all_datasets.py": "f2c3925409d70f3a35ca385f612e82ed0990f9cf056c57eb71360c5e1b559a00"
+    }
+  },
+  "config_fingerprint": "1cf8551acc5d6a9b938265f1f4ed946336f112a04c9cb0a93e60e4cc633fde03",
+  "token_preflight": {
+    "count": 120,
+    "min": 34,
+    "max": 69,
+    "mean": 45.15,
+    "total": 5418,
+    "truncated_rows": 0,
+    "special_tokens_included": true,
+    "token_ids_sha256": "2e7c104d47ccb4b78b8d2e6013a4fd40eff59d2c61fbd74cc399e5472adf7aa4"
+  },
+  "files_sha256": {
+    "embeddings.npy": "9908f0967568807fa7bd76d40d9685256ad772693e932ab2e8d37802a83383ef",
+    "question_ids.jsonl": "1e718c0530234e6fc6f12c7ed5b958fb2910b1884d7617f7a2d14a4fa3049cd2"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "schema_version": "gold_v2_bulk_approval_v1",
+  "status": "approved",
+  "approval_mode": "research_lead_bulk_acceptance",
+  "approved_role": "research_lead",
+  "approved_by": "Trưởng nhóm nghiên cứu (người dùng trong cuộc trò chuyện này; chưa cung cấp họ tên)",
+  "approved_at_utc": "2026-12-03T14:33:32.277516+00:00",
+  "independent_review_performed": false,
+  "authorization": {
+    "source": "user_message",
+    "explicit_bulk_acceptance": true,
+    "statement": "Tôi là trưởng nhóm nghiên cứu và đồng ý sử dụng bộ Gold Evaluation V2 hiện tại làm bộ chuẩn cho thực nghiệm tiếp theo. Tôi chấp nhận các câu hỏi, đáp án, variants và source evidence hiện tại mà không thực hiện rà soát thủ công từng câu.\n\nSử dụng cơ chế phê duyệt hàng loạt dựa trên quyết định của trưởng nhóm. Ghi rõ đây là bulk acceptance, không phải independent review từng câu.\nXử lý các candidate equivalent chunk theo hướng bảo thủ: không tự động bổ sung candidate chưa được xác minh vào Gold. Với các nhãn nhiều chunk, chỉ giữ những nhãn có bằng chứng nguồn đủ căn cứ. Báo cáo rõ các quyết định.\nPhát hành Gold Evaluation V2, chạy Evidence Mapping V2 CH01–CH05, kiểm định và tái sử dụng 5 FAISS Index hiện tại, tạo package Query Embedding dành cho Kaggle.\nKhông chạy lại Document Embedding hoặc xây dựng lại FAISS Index. Không thay đổi dữ liệu hoặc kết quả V1. Không chạy Test Evaluation trước Freeze Approval V2.\n"
+  },
+  "authorization_sha256": "e02ed65d504219ef7ce63f85eef16ad149af6dd051c1ed72c29aeeff45e13440",
+  "source_fingerprint": "67eb9f48ad6c0bd8fbf5766f7e39a5ce8fe8ab6e39bc891e25b1d5cb8d6f21ac",
+  "review_records_sha256": "f4dafda1369a029a71021d03d7d750081bf8f0775777dec910b8ca8c9f03962a"
+}
